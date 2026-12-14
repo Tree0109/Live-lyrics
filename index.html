@@ -232,35 +232,64 @@
     try {
       const constraints = {
         audio: deviceId
-          ? { deviceId: { exact: deviceId }, echoCancellation: true, noiseSuppression: true }
-          : { echoCancellation: true, noiseSuppression: true }
+          ? {
+              deviceId: { exact: deviceId },
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: false
+            }
+          : {
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: false
+            }
       };
       micStream = await navigator.mediaDevices.getUserMedia(constraints);
       audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') {
+        await audioCtx.resume();
+      }
+
       const src = audioCtx.createMediaStreamSource(micStream);
       analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 512;
+      analyser.fftSize = 1024;
+      analyser.smoothingTimeConstant = 0.5;
       src.connect(analyser);
 
-      const dataArray = new Uint8Array(analyser.frequencyBinCount);
+      const freqData = new Uint8Array(analyser.frequencyBinCount);
+      const timeData = new Uint8Array(analyser.fftSize);
       const meterEl = document.getElementById('micMeter');
 
       const tick = () => {
         if (!analyser) return;
-        analyser.getByteFrequencyData(dataArray);
-        const startBin = 3;
-        const endBin = Math.min(dataArray.length - 1, 45);
-        let sum = 0;
-        for (let i = startBin; i <= endBin; i++) sum += dataArray[i];
-        const avg = sum / Math.max(1, endBin - startBin + 1);
-        const pct = Math.min(100, Math.round((avg / 140) * 100));
+        analyser.getByteFrequencyData(freqData);
+        analyser.getByteTimeDomainData(timeData);
+
+        // 파형(TimeDomain) RMS 계산으로 실제 입력 레벨을 직관적으로 반영
+        let sumSq = 0;
+        for (let i = 0; i < timeData.length; i++) {
+          const norm = (timeData[i] - 128) / 128;
+          sumSq += norm * norm;
+        }
+        const rms = Math.sqrt(sumSq / timeData.length);
+
+        // 주파수 평균도 함께 섞어서 보컬/악기 신호가 잘 보이게 보정
+        let fSum = 0;
+        for (let i = 1; i < freqData.length; i++) fSum += freqData[i];
+        const fAvg = fSum / Math.max(1, freqData.length - 1);
+
+        const level = Math.max(rms * 260, (fAvg / 55) * 100);
+        const pct = Math.max(0, Math.min(100, Math.round(level)));
         meterEl.style.width = `${pct}%`;
+
         meterRafId = requestAnimationFrame(tick);
       };
       meterRafId = requestAnimationFrame(tick);
-    } catch (e) {}
+    } catch (e) {
+      document.getElementById('autoStartInfo').textContent = '선택한 오디오 입력을 열지 못했습니다 · ▶ 재생으로 시작 가능';
+    }
   }
-
+  
   async function switchMicDevice() {
     await attachSelectedMicStream();
   }
