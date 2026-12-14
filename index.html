@@ -2,40 +2,45 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<title>플로팅 가사 컨트롤러</title>
+<title>플로팅 가사 컨트롤러 (시간 예측 + STT)</title>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
   body { font-family: 'Pretendard', 'Noto Sans KR', sans-serif; background: #141417; color: #f4f4f5; margin: 0; padding: 18px; display: flex; gap: 18px; height: 100vh; box-sizing: border-box; }
   .panel { flex: 1; display: flex; flex-direction: column; gap: 10px; background: #1f1f24; padding: 18px; border-radius: 12px; min-width: 0; border: 1px solid #2e2e36; }
   textarea { flex: 1; background: #141417; color: #fff; border: 1px solid #32323c; border-radius: 8px; padding: 12px; font-size: 14px; line-height: 1.65; resize: none; }
-  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  input, select { background: #141417; color: #fff; border: 1px solid #32323c; padding: 8px 11px; border-radius: 8px; font-size: 13px; }
-  button { padding: 8px 13px; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; background: #3b82f6; color: #fff; font-size: 13px; white-space: nowrap; }
+  .row { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
+  input, select { background: #141417; color: #fff; border: 1px solid #32323c; padding: 7px 10px; border-radius: 8px; font-size: 13px; }
+  button { padding: 8px 12px; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; background: #3b82f6; color: #fff; font-size: 13px; white-space: nowrap; }
   button:hover { filter: brightness(1.08); }
   button.stop { background: #ef4444; }
   button.copy { background: #10b981; }
   button.search-btn { background: #8b5cf6; }
   button.clear-btn { background: #3f3f46; }
+  button.time-btn { background: #27272e; border: 1px solid #3f3f46; }
 
   .search-box { background: #141417; padding: 10px; border-radius: 8px; border: 1px solid #32323c; display: flex; flex-direction: column; gap: 8px; }
-  .search-results { max-height: 120px; overflow-y: auto; display: none; flex-direction: column; gap: 4px; }
+  .search-results { max-height: 115px; overflow-y: auto; display: none; flex-direction: column; gap: 4px; }
   .result-item { padding: 7px 10px; background: #1f1f24; border-radius: 6px; font-size: 12px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .result-item:hover { background: #2d2d36; }
   .result-title { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .result-artist { color: #a1a1aa; font-size: 11px; flex-shrink: 0; }
+  .result-meta { color: #a1a1aa; font-size: 11px; flex-shrink: 0; }
+
+  .timer-bar { background: #141417; padding: 9px 12px; border-radius: 8px; border: 1px solid #32323c; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+  .time-badge { font-variant-numeric: tabular-nums; font-weight: 800; color: #facc15; font-size: 15px; }
 
   .status-box { background: #141417; padding: 10px 12px; border-radius: 8px; font-size: 12px; border-left: 4px solid #facc15; line-height: 1.55; }
   .lyric-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 4px; }
-  .lyric-item { padding: 10px 13px; border-radius: 8px; background: #141417; cursor: pointer; opacity: 0.65; font-size: 14px; transition: 0.15s; }
+  .lyric-item { padding: 9px 12px; border-radius: 8px; background: #141417; cursor: pointer; opacity: 0.65; font-size: 14px; transition: 0.15s; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .lyric-item:hover { opacity: 0.95; }
   .lyric-item.active { opacity: 1; background: #facc15; color: #111; font-weight: 800; }
   .lyric-item.next { opacity: 0.9; border: 1px solid rgba(250, 204, 21, 0.55); }
+  .est-time { font-size: 11px; font-variant-numeric: tabular-nums; opacity: 0.75; flex-shrink: 0; }
 </style>
 </head>
 <body>
 
 <div class="panel">
-  <h3 style="margin:0;">1. 가사 검색 & 음성 인식</h3>
+  <h3 style="margin:0;">1. 가사 검색 & 시간 예측/STT</h3>
 
   <div class="search-box">
     <div class="row">
@@ -43,6 +48,20 @@
       <button class="search-btn" onclick="searchLyrics()">🔍 검색</button>
     </div>
     <div class="search-results" id="searchResults"></div>
+  </div>
+
+  <div class="timer-bar">
+    <div class="row">
+      <button class="time-btn" id="playBtn" onclick="toggleTimer()">▶ 타이머 시작</button>
+      <button class="time-btn" onclick="resetTimer()">↺ 0초</button>
+      <button class="time-btn" onclick="shiftOffset(-1)">-1s</button>
+      <button class="time-btn" onclick="shiftOffset(1)">+1s</button>
+    </div>
+    <div>
+      경과 <span class="time-badge" id="elapsedDisplay">00:00</span> /
+      곡 길이 <input type="number" id="durationSec" value="210" min="30" max="900" style="width:62px; padding:4px 6px;" onchange="recalculateEstimates()">초
+      <span style="color:#a1a1aa; font-size:11px;">(보정: <span id="offsetDisplay">0</span>s)</span>
+    </div>
   </div>
 
   <textarea id="rawLyrics" placeholder="곡을 검색해 선택하거나, 가사를 한 줄씩 붙여넣으세요."></textarea>
@@ -60,26 +79,116 @@
   </div>
 
   <div class="status-box">
-    <div><strong>연결 상태:</strong> <span id="connStatus">연결 중...</span> (오버레이 <span id="peerCount">0</span>개 연결됨)</div>
+    <div><strong>연결 상태:</strong> <span id="connStatus">연결 중...</span> (오버레이 <span id="peerCount">0</span>개)</div>
     <div><strong>마이크:</strong> <span id="micStatus">대기 중</span> | <strong>인식:</strong> <span id="recognizedText" style="color:#a1a1aa;">-</span></div>
   </div>
 </div>
 
 <div class="panel">
-  <h3 style="margin:0;">2. 가사 라인 (클릭 또는 ↑/↓ 키로 보정)</h3>
+  <h3 style="margin:0;">2. 가사 타임라인 (예상 시간 + STT, ↑/↓ 보정)</h3>
   <div class="lyric-list" id="lyricList"></div>
 </div>
 
 <script>
-  // 고정 방 ID (원하는 영문/숫자/하이픈으로 수정 가능)
   const DEFAULT_ROOM = 'tree0109-floating-lyrics-v1';
 
   let peer = null;
   let connections = [];
-  let lyrics = [];
+  let lyrics = [];          // { text: string, estSec: number }
   let currentIndex = 0;
   let recognition = null;
   let isListening = false;
+
+  // 타이머 및 예상 시간 관련 상태
+  let timerInterval = null;
+  let isTimerRunning = false;
+  let elapsedSec = 0;
+  let syncOffsetSec = 0;    // 수동 싱크 보정(초)
+
+  function formatSec(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  }
+
+  function updateElapsedDisplay() {
+    document.getElementById('elapsedDisplay').textContent = formatSec(elapsedSec);
+    document.getElementById('offsetDisplay').textContent = (syncOffsetSec >= 0 ? '+' : '') + syncOffsetSec;
+  }
+
+  function toggleTimer() {
+    const btn = document.getElementById('playBtn');
+    if (isTimerRunning) {
+      isTimerRunning = false;
+      clearInterval(timerInterval);
+      btn.textContent = '▶ 타이머 시작';
+    } else {
+      isTimerRunning = true;
+      btn.textContent = '⏸ 일시정지';
+      timerInterval = setInterval(() => {
+        elapsedSec += 1;
+        updateElapsedDisplay();
+        checkTimeGuide();
+      }, 1000);
+    }
+  }
+
+  function resetTimer() {
+    elapsedSec = 0;
+    currentIndex = 0;
+    updateElapsedDisplay();
+    renderList();
+    broadcast();
+  }
+
+  function shiftOffset(delta) {
+    syncOffsetSec += delta;
+    updateElapsedDisplay();
+    recalculateEstimates();
+  }
+
+  // 곡 길이와 가사 길이를 바탕으로 각 줄의 예상 등장 시각(초) 계산
+  function recalculateEstimates() {
+    if (!lyrics.length) return;
+    const totalDur = Math.max(30, Number(document.getElementById('durationSec').value) || 210);
+    // 노래방 MR 전주/아웃트로 감안: 약 8초 이후부터 가사 시작, 끝 8초 전까지 진행
+    const startSec = 8;
+    const activeSpan = Math.max(20, totalDur - 16);
+
+    const weights = lyrics.map(item => Math.max(3, item.text.replace(/\s+/g, '').length));
+    const totalWeight = weights.reduce((a, b) => a + b, 0) || 1;
+
+    let acc = 0;
+    lyrics.forEach((item, idx) => {
+      item.estSec = Math.round(startSec + (acc / totalWeight) * activeSpan + syncOffsetSec);
+      acc += weights[idx];
+    });
+    renderList();
+  }
+
+  // 타이머 경과 시간 기준 예상 인덱스 찾기
+  function getExpectedIndexByTime() {
+    if (!lyrics.length) return 0;
+    let idx = 0;
+    for (let i = 0; i < lyrics.length; i++) {
+      if (elapsedSec >= lyrics[i].estSec) {
+        idx = i;
+      } else {
+        break;
+      }
+    }
+    return idx;
+  }
+
+  // STT가 안 잡혀도 타이머가 해당 줄 예상 시각을 크게 넘기면 부드럽게 가이드 이동
+  function checkTimeGuide() {
+    if (!isTimerRunning || !lyrics.length) return;
+    const expected = getExpectedIndexByTime();
+    if (expected > currentIndex && (elapsedSec - (lyrics[currentIndex]?.estSec || 0)) >= 4) {
+      setIndex(Math.min(expected, currentIndex + 1));
+    }
+  }
 
   function initPeer() {
     if (peer) peer.destroy();
@@ -125,8 +234,8 @@
 
   function getPayload() {
     return {
-      current: lyrics[currentIndex] || '',
-      next: lyrics[currentIndex + 1] || ''
+      current: lyrics[currentIndex]?.text || '',
+      next: lyrics[currentIndex + 1]?.text || ''
     };
   }
 
@@ -159,15 +268,19 @@
         const text = item.plainLyrics || (item.syncedLyrics ? item.syncedLyrics.replace(/\[\d{2}:\d{2}\.\d{2,3}\]/g, '') : '');
         if (!text.trim()) return;
 
+        const dur = Math.round(Number(item.duration) || 210);
         const row = document.createElement('div');
         row.className = 'result-item';
         row.innerHTML = `
           <span class="result-title">${item.trackName}</span>
-          <span class="result-artist">${item.artistName}</span>
+          <span class="result-meta">${item.artistName} · ${formatSec(dur)}</span>
         `;
         row.onclick = () => {
+          document.getElementById('durationSec').value = dur;
           document.getElementById('rawLyrics').value = text.trim();
           resultsEl.style.display = 'none';
+          elapsedSec = 0;
+          updateElapsedDisplay();
           loadLyrics();
         };
         resultsEl.appendChild(row);
@@ -179,9 +292,10 @@
 
   function loadLyrics() {
     const raw = document.getElementById('rawLyrics').value;
-    lyrics = raw.split('\n').map(line => line.trim()).filter(Boolean);
+    const lines = raw.split('\n').map(line => line.trim()).filter(Boolean);
+    lyrics = lines.map(text => ({ text, estSec: 0 }));
     currentIndex = 0;
-    renderList();
+    recalculateEstimates();
     broadcast();
   }
 
@@ -196,10 +310,13 @@
   function renderList() {
     const listEl = document.getElementById('lyricList');
     listEl.innerHTML = '';
-    lyrics.forEach((line, idx) => {
+    lyrics.forEach((item, idx) => {
       const div = document.createElement('div');
       div.className = 'lyric-item' + (idx === currentIndex ? ' active' : idx === currentIndex + 1 ? ' next' : '');
-      div.textContent = `${idx + 1}. ${line}`;
+      div.innerHTML = `
+        <span>${idx + 1}. ${item.text}</span>
+        <span class="est-time">${formatSec(item.estSec)}</span>
+      `;
       div.onclick = () => setIndex(idx);
       listEl.appendChild(div);
     });
@@ -282,17 +399,29 @@
     return maxSim;
   }
 
+  // 예상 시간과 STT 유사도를 함께 반영해 매칭
   function matchLyric(spoken) {
     if (!lyrics.length) return;
-    const start = Math.max(0, currentIndex - 1);
-    const end = Math.min(lyrics.length - 1, currentIndex + 2);
+    const expectedIdx = isTimerRunning ? getExpectedIndexByTime() : currentIndex;
+    const start = Math.max(0, Math.min(currentIndex - 1, expectedIdx - 1));
+    const end = Math.min(lyrics.length - 1, Math.max(currentIndex + 2, expectedIdx + 2));
 
     let bestIdx = currentIndex;
     let bestScore = 0;
 
     for (let i = start; i <= end; i++) {
-      let score = getBestSubSimilarity(spoken, lyrics[i]);
-      if (i === currentIndex + 1) score *= 1.12;
+      let score = getBestSubSimilarity(spoken, lyrics[i].text);
+
+      // 다음 줄에 살짝 가산점
+      if (i === currentIndex + 1) score *= 1.1;
+
+      // 타이머 작동 중일 때 현재 예상 시간대와 가까우면 보너스 부여
+      if (isTimerRunning) {
+        const diffSec = Math.abs(elapsedSec - lyrics[i].estSec);
+        if (diffSec <= 3) score += 0.12;
+        else if (diffSec <= 7) score += 0.05;
+      }
+
       if (score > bestScore) {
         bestScore = score;
         bestIdx = i;
@@ -358,6 +487,7 @@
     if (e.key === 'ArrowUp') { e.preventDefault(); setIndex(currentIndex - 1); }
   });
 
+  updateElapsedDisplay();
   initPeer();
 </script>
 </body>
