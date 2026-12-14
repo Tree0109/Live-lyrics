@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<title>플로팅 가사 컨트롤러 (시작점 고정 + 시간 자동 진행)</title>
+<title>플로팅 가사 컨트롤러 (자동 시작 + 시간 진행)</title>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
   body { font-family: 'Pretendard', 'Noto Sans KR', sans-serif; background: #141417; color: #f4f4f5; margin: 0; padding: 18px; display: flex; gap: 18px; height: 100vh; box-sizing: border-box; }
@@ -41,7 +41,7 @@
 <body>
 
 <div class="panel">
-  <h3 style="margin:0;">1. 가사 검색 & 시간 자동 진행</h3>
+  <h3 style="margin:0;">1. 가사 검색 & 자동 시간 진행</h3>
 
   <div class="search-box">
     <div class="row">
@@ -71,25 +71,25 @@
   <textarea id="rawLyrics" placeholder="곡을 검색해 선택하거나, 가사를 한 줄씩 붙여넣으세요."></textarea>
 
   <div class="row">
-    <button onclick="loadLyrics()">가사 적용</button>
+    <button onclick="applyLyricsAndAutoStart()">가사 적용 (자동 시작)</button>
     <button class="clear-btn" onclick="clearLyrics()">가사 지우기</button>
     <select id="langSelect" onchange="changeLang()">
       <option value="ko-KR">한국어</option>
       <option value="ja-JP">일본어</option>
       <option value="en-US">영어</option>
     </select>
-    <button class="anchor-btn" id="micBtn" onclick="toggleStartAnchorMic()">🎤 시작점만 잡기</button>
+    <button class="anchor-btn" id="micBtn" onclick="toggleStartAnchorMic()">🎤 시작점 다시 잡기</button>
     <button class="copy" onclick="copyOverlayUrl()">📋 오버레이 주소 복사</button>
   </div>
 
   <div class="status-box">
-    <div><strong>연결:</strong> <span id="connStatus">연결 중...</span> (오버레이 <span id="peerCount">0</span>개) | <strong>시작점:</strong> <span id="anchorInfo">0번 줄 (00:00)</span></div>
-    <div><strong>시작점 인식:</strong> <span id="micStatus">대기 중</span> | <strong>음성:</strong> <span id="recognizedText" style="color:#a1a1aa;">-</span></div>
+    <div><strong>연결:</strong> <span id="connStatus">연결 중...</span> (오버레이 <span id="peerCount">0</span>개) | <strong>시작점:</strong> <span id="anchorInfo">1번 줄 (00:00)</span></div>
+    <div><strong>진행 상태:</strong> <span id="micStatus">대기 중</span> | <strong>음성:</strong> <span id="recognizedText" style="color:#a1a1aa;">-</span></div>
   </div>
 </div>
 
 <div class="panel">
-  <h3 style="margin:0;">2. 가사 타임라인 (클릭/↑↓로 현재 위치 & 이후 시간 재정렬)</h3>
+  <h3 style="margin:0;">2. 가사 타임라인 (클릭/↑↓로 위치 & 이후 시간 재정렬)</h3>
   <div class="lyric-list" id="lyricList"></div>
 </div>
 
@@ -100,8 +100,8 @@
   let connections = [];
   let lyrics = [];            // { text: string, estSec: number }
   let currentIndex = 0;
-  let anchorIndex = 0;        // 시작점으로 잡힌 가사 줄 인덱스
-  let anchorSec = 0;          // 시작점이 잡힌 시점의 경과 초
+  let anchorIndex = 0;
+  let anchorSec = 0;
 
   let recognition = null;
   let isAnchorListening = false;
@@ -125,21 +125,27 @@
     document.getElementById('anchorInfo').textContent = `${anchorIndex + 1}번 줄 (${formatSec(anchorSec)})`;
   }
 
+  function startTimer() {
+    if (isTimerRunning) return;
+    isTimerRunning = true;
+    document.getElementById('playBtn').textContent = '⏸ 일시정지';
+    clearInterval(timerInterval);
+    timerInterval = setInterval(() => {
+      elapsedSec += 1;
+      updateElapsedDisplay();
+      advanceByTimeIfEnabled();
+    }, 1000);
+  }
+
+  function pauseTimer() {
+    isTimerRunning = false;
+    clearInterval(timerInterval);
+    document.getElementById('playBtn').textContent = '▶ 재생 시작';
+  }
+
   function toggleTimer() {
-    const btn = document.getElementById('playBtn');
-    if (isTimerRunning) {
-      isTimerRunning = false;
-      clearInterval(timerInterval);
-      btn.textContent = '▶ 재생 시작';
-    } else {
-      isTimerRunning = true;
-      btn.textContent = '⏸ 일시정지';
-      timerInterval = setInterval(() => {
-        elapsedSec += 1;
-        updateElapsedDisplay();
-        advanceByTimeIfEnabled();
-      }, 1000);
-    }
+    if (isTimerRunning) pauseTimer();
+    else startTimer();
   }
 
   function resetTimer() {
@@ -159,7 +165,6 @@
     recalculateFromAnchor();
   }
 
-  // 시작점(anchorIndex, anchorSec)을 기준으로 이후 가사들의 예상 시간을 계산
   function recalculateFromAnchor() {
     if (!lyrics.length) return;
     const totalDur = Math.max(30, Number(document.getElementById('durationSec').value) || 210);
@@ -171,7 +176,6 @@
     const weights = remItems.map(item => Math.max(3, item.text.replace(/\s+/g, '').length));
     const totalWeight = weights.reduce((a, b) => a + b, 0) || 1;
 
-    // 시작점 이전 줄은 과거 시간으로 세팅
     for (let i = 0; i < safeAnchorIdx; i++) {
       lyrics[i].estSec = Math.max(0, startTime - (safeAnchorIdx - i) * 3);
     }
@@ -187,7 +191,6 @@
     updateElapsedDisplay();
   }
 
-  // 시간 자동 넘김: 현재 경과 시간이 다음 줄 예상 시간에 도달하면 자동 이동
   function advanceByTimeIfEnabled() {
     if (!isTimerRunning || !lyrics.length) return;
     if (!document.getElementById('autoTimeCheck').checked) return;
@@ -204,21 +207,13 @@
     }
   }
 
-  // 특정 줄을 시작점으로 설정 (클릭, 방향키, 또는 STT 시작점 인식 시 호출)
   function setAnchorAt(idx, keepElapsed = true) {
     if (!lyrics.length || idx < 0 || idx >= lyrics.length) return;
     currentIndex = idx;
     anchorIndex = idx;
-    if (!keepElapsed) {
-      elapsedSec = 0;
-    }
+    if (!keepElapsed) elapsedSec = 0;
     anchorSec = elapsedSec;
     hasAnchoredCurrentSong = true;
-
-    // 타이머가 멈춰있고 아직 안 눌렀다면 시작점 잡는 순간 타이머도 함께 시작
-    if (!isTimerRunning && idx === 0) {
-      toggleTimer();
-    }
 
     recalculateFromAnchor();
     broadcast();
@@ -313,12 +308,7 @@
           document.getElementById('durationSec').value = dur;
           document.getElementById('rawLyrics').value = text.trim();
           resultsEl.style.display = 'none';
-          elapsedSec = 0;
-          anchorIndex = 0;
-          anchorSec = 0;
-          hasAnchoredCurrentSong = false;
-          updateElapsedDisplay();
-          loadLyrics();
+          applyLyricsAndAutoStart();
         };
         resultsEl.appendChild(row);
       });
@@ -327,25 +317,38 @@
     }
   }
 
-  function loadLyrics() {
+  // 가사 적용과 동시에 타이머 + 시작점 인식 자동 시작
+  function applyLyricsAndAutoStart() {
     const raw = document.getElementById('rawLyrics').value;
     const lines = raw.split('\n').map(line => line.trim()).filter(Boolean);
     lyrics = lines.map(text => ({ text, estSec: 0 }));
+
+    elapsedSec = 0;
     currentIndex = 0;
     anchorIndex = 0;
-    anchorSec = elapsedSec;
+    anchorSec = 0;
     hasAnchoredCurrentSong = false;
+
     recalculateFromAnchor();
+    updateElapsedDisplay();
     broadcast();
+
+    startTimer();
+    beginAnchorRecognition();
   }
 
   function clearLyrics() {
+    pauseTimer();
+    stopAnchorMic();
     lyrics = [];
+    elapsedSec = 0;
     currentIndex = 0;
     anchorIndex = 0;
     anchorSec = 0;
     hasAnchoredCurrentSong = false;
     document.getElementById('rawLyrics').value = '';
+    document.getElementById('micStatus').textContent = '대기 중';
+    document.getElementById('recognizedText').textContent = '-';
     renderList();
     updateElapsedDisplay();
     broadcast();
@@ -409,7 +412,6 @@
     return 1 - dp[a.length][b.length] / Math.max(a.length, b.length);
   }
 
-  // 시작점 잡기용: 첫 소절(앞 5줄) 또는 현재 부근에서 일치하는 지점을 찾아 시작점으로 고정
   function detectStartAnchor(spoken) {
     if (!lyrics.length || hasAnchoredCurrentSong) return;
     const searchLimit = Math.min(lyrics.length, 6);
@@ -428,8 +430,7 @@
 
     if (bestIdx !== -1 && bestScore >= 0.36) {
       setAnchorAt(bestIdx, true);
-      // 시작점을 잡았으면 이후엔 시간 자동 진행으로 넘어가도록 마이크 대기 상태로 전환
-      document.getElementById('micStatus').textContent = `시작점 고정 완료 (${bestIdx + 1}번 줄) · 이후 시간 자동 진행`;
+      document.getElementById('micStatus').textContent = `시작점 고정 완료 (${bestIdx + 1}번 줄) · 시간 자동 진행 중`;
       stopAnchorMic();
     }
   }
@@ -439,28 +440,20 @@
     if (recognition) {
       try { recognition.stop(); } catch (e) {}
     }
-    document.getElementById('micBtn').textContent = '🎤 시작점만 잡기';
+    document.getElementById('micBtn').textContent = '🎤 시작점 다시 잡기';
     document.getElementById('micBtn').classList.remove('stop');
   }
 
-  function changeLang() {
-    if (isAnchorListening) {
-      stopAnchorMic();
-      setTimeout(toggleStartAnchorMic, 250);
-    }
-  }
-
-  function toggleStartAnchorMic() {
+  function beginAnchorRecognition() {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) return alert('Chrome 또는 Edge 브라우저에서 사용해 주세요.');
-
-    if (isAnchorListening) {
-      stopAnchorMic();
-      document.getElementById('micStatus').textContent = '중지됨';
+    if (!SpeechRecognition) {
+      document.getElementById('micStatus').textContent = '시간 자동 진행 중 (미지원 브라우저)';
       return;
     }
 
+    stopAnchorMic();
     hasAnchoredCurrentSong = false;
+
     recognition = new SpeechRecognition();
     recognition.lang = document.getElementById('langSelect').value;
     recognition.continuous = true;
@@ -468,9 +461,9 @@
 
     recognition.onstart = () => {
       isAnchorListening = true;
-      document.getElementById('micBtn').textContent = '⏹ 시작점 인식 중지';
+      document.getElementById('micBtn').textContent = '⏹ 인식 중지';
       document.getElementById('micBtn').classList.add('stop');
-      document.getElementById('micStatus').textContent = '노래 시작 소절 기다리는 중...';
+      document.getElementById('micStatus').textContent = '첫 소절 시작점 대기 중 (시간 자동 진행 시작됨)';
     };
 
     recognition.onresult = (event) => {
@@ -482,13 +475,36 @@
       detectStartAnchor(transcript);
     };
 
+    recognition.onerror = () => {
+      document.getElementById('micStatus').textContent = '마이크 대기 불가 · 시간 자동 진행으로 동작 중';
+    };
+
     recognition.onend = () => {
       if (isAnchorListening && !hasAnchoredCurrentSong) {
-        recognition.start();
+        try { recognition.start(); } catch (e) {}
       }
     };
 
-    recognition.start();
+    try {
+      recognition.start();
+    } catch (e) {
+      document.getElementById('micStatus').textContent = '시간 자동 진행 중';
+    }
+  }
+
+  function changeLang() {
+    if (isAnchorListening && !hasAnchoredCurrentSong) {
+      beginAnchorRecognition();
+    }
+  }
+
+  function toggleStartAnchorMic() {
+    if (isAnchorListening) {
+      stopAnchorMic();
+      document.getElementById('micStatus').textContent = '시작점 인식 중지됨 (시간 자동 진행 유지)';
+    } else {
+      beginAnchorRecognition();
+    }
   }
 
   window.addEventListener('keydown', (e) => {
