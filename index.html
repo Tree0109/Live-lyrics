@@ -214,17 +214,26 @@
     broadcast();
   }
 
+  function normalizeForMatch(str) {
+    return str
+      .replace(/[\[\]\(\).,!?~"'`·…—\-]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  }
+
   function decomposeHangul(str) {
     const CHO = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
     const JUNG = ['ㅏ','ㅐ','ㅑ','ㅒ','ㅓ','ㅔ','ㅕ','ㅖ','ㅗ','ㅘ','ㅙ','ㅚ','ㅛ','ㅜ','ㅝ','ㅞ','ㅟ','ㅠ','ㅡ','ㅢ','ㅣ'];
     const JONG = ['','ㄱ','ㄲ','ㄳ','ㄴ','ㄵ','ㄶ','ㄷ','ㄹ','ㄺ','ㄻ','ㄼ','ㄽ','ㄾ','ㄿ','ㅀ','ㅁ','ㅂ','ㅄ','ㅅ','ㅆ','ㅇ','ㅈ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+    const clean = normalizeForMatch(str);
     let out = '';
-    for (let i = 0; i < str.length; i++) {
-      const code = str.charCodeAt(i) - 44032;
+    for (let i = 0; i < clean.length; i++) {
+      const code = clean.charCodeAt(i) - 44032;
       if (code >= 0 && code <= 11171) {
         out += CHO[Math.floor(code / 588)] + JUNG[Math.floor((code % 588) / 28)] + JONG[code % 28];
-      } else if (/[a-zA-Z0-9\u3040-\u30ff\u4e00-\u9faf]/.test(str[i])) {
-        out += str[i].toLowerCase();
+      } else if (/[a-z0-9\u3040-\u30ff\u4e00-\u9faf]/.test(clean[i])) {
+        out += clean[i];
       }
     }
     return out;
@@ -245,26 +254,52 @@
     return 1 - dp[a.length][b.length] / Math.max(a.length, b.length);
   }
 
+  function getBestSubSimilarity(spoken, targetLine) {
+    const spokenJamo = decomposeHangul(spoken);
+    const targetJamo = decomposeHangul(targetLine);
+    if (!spokenJamo.length || !targetJamo.length) return 0;
+
+    if (targetJamo.length <= spokenJamo.length + 4) {
+      return getSimilarity(spoken, targetLine);
+    }
+
+    const winLen = Math.max(4, Math.min(targetJamo.length, spokenJamo.length + 3));
+    let maxSim = getSimilarity(spoken, targetLine);
+
+    for (let i = 0; i <= targetJamo.length - winLen; i += 2) {
+      const sub = targetJamo.slice(i, i + winLen);
+      const dp = Array.from({ length: spokenJamo.length + 1 }, (_, r) => [r]);
+      for (let c = 0; c <= sub.length; c++) dp[0][c] = c;
+      for (let r = 1; r <= spokenJamo.length; r++) {
+        for (let c = 1; c <= sub.length; c++) {
+          const cost = spokenJamo[r - 1] === sub[c - 1] ? 0 : 1;
+          dp[r][c] = Math.min(dp[r - 1][c] + 1, dp[r][c - 1] + 1, dp[r - 1][c - 1] + cost);
+        }
+      }
+      const sim = 1 - dp[spokenJamo.length][sub.length] / Math.max(spokenJamo.length, sub.length);
+      if (sim > maxSim) maxSim = sim;
+    }
+    return maxSim;
+  }
+
   function matchLyric(spoken) {
     if (!lyrics.length) return;
     const start = Math.max(0, currentIndex - 1);
-    const end = Math.min(lyrics.length - 1, currentIndex + 3);
+    const end = Math.min(lyrics.length - 1, currentIndex + 2);
 
     let bestIdx = currentIndex;
     let bestScore = 0;
 
     for (let i = start; i <= end; i++) {
-      const target = lyrics[i];
-      const subTarget = target.slice(0, Math.max(spoken.length + 2, 4));
-      const score = Math.max(getSimilarity(spoken, target), getSimilarity(spoken, subTarget));
-      const weighted = (i === currentIndex + 1) ? score * 1.1 : score;
-      if (weighted > bestScore) {
-        bestScore = weighted;
+      let score = getBestSubSimilarity(spoken, lyrics[i]);
+      if (i === currentIndex + 1) score *= 1.12;
+      if (score > bestScore) {
+        bestScore = score;
         bestIdx = i;
       }
     }
 
-    if (bestScore >= 0.42 && bestIdx !== currentIndex) {
+    if (bestScore >= 0.34 && bestIdx !== currentIndex) {
       setIndex(bestIdx);
     }
   }
