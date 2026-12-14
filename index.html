@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<title>플로팅 가사 컨트롤러 (기본 -2s 선행 보정 · LRC 싱크)</title>
+<title>플로팅 가사 컨트롤러 (음성 자동 출발 · 기본 -2s 보정)</title>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
   body { font-family: 'Pretendard', 'Noto Sans KR', sans-serif; background: #141417; color: #f4f4f5; margin: 0; padding: 18px; display: flex; gap: 18px; height: 100vh; box-sizing: border-box; }
@@ -111,7 +111,7 @@
   <textarea id="rawLyrics" placeholder="[00:15.20] 형태의 싱크 가사나 일반 가사를 붙여넣으세요."></textarea>
 
   <div class="row">
-    <button onclick="prepareAutoStart()">가사 적용 (출발 대기)</button>
+    <button onclick="prepareAutoStart()">가사 적용 (음성 대기)</button>
     <button class="clear-btn" onclick="clearLyrics()">지우기</button>
     <select id="langSelect" onchange="changeLang()">
       <option value="ko-KR">한국어</option>
@@ -123,12 +123,12 @@
 
   <div class="status-box">
     <div><strong>연동:</strong> <span id="connStatus">연결 중...</span> (오버레이 <span id="peerCount">0</span>개) | <strong>모드:</strong> <span id="syncModeInfo">대기 중</span></div>
-    <div><strong>상태:</strong> <span id="autoStartInfo">곡을 선택하면 기본 -2s 보정으로 대기합니다</span> | <strong>음성:</strong> <span id="recognizedText" style="color:#a1a1aa;">-</span></div>
+    <div><strong>음성 출발:</strong> <span id="autoStartInfo">곡을 선택하면 음성 인식을 켜고 기다립니다</span> | <strong>인식:</strong> <span id="recognizedText" style="color:#a1a1aa;">-</span></div>
   </div>
 </div>
 
 <div class="panel">
-  <h3 style="margin:0;">2. 타임라인 (클릭/↑↓로 즉시 출발 및 싱크 정렬)</h3>
+  <h3 style="margin:0;">2. 타임라인 (클릭/↑↓로 즉시 보정 가능)</h3>
   <div class="lyric-list" id="lyricList"></div>
 </div>
 
@@ -309,7 +309,7 @@
         syncToLineAtNow(currentIndex, false);
       }
       startTimer();
-      document.getElementById('autoStartInfo').textContent = '재생 중 · 시간 자동 진행 중';
+      document.getElementById('autoStartInfo').textContent = '수동 재생 중 · 시간 자동 진행 중';
     }
   }
 
@@ -325,7 +325,7 @@
     broadcast();
     if (waitingForSongStart) {
       startSttForAutoStart();
-      document.getElementById('autoStartInfo').textContent = '00:00 대기 중 (기본 -2s 보정)';
+      document.getElementById('autoStartInfo').textContent = '음성 인식 대기 중 (부르면 자동 출발)';
     }
   }
 
@@ -452,7 +452,7 @@
     startTimer();
     stopStt();
 
-    document.getElementById('autoStartInfo').textContent = `음성 인식 출발 (${idx + 1}번 소절, ${syncOffsetSec}s 보정)`;
+    document.getElementById('autoStartInfo').textContent = `음성 자동 출발 (${idx + 1}번 소절, ${syncOffsetSec}s 보정)`;
   }
 
   function initPeer() {
@@ -583,7 +583,6 @@
 
     await attachSelectedMicStream();
     startSttForAutoStart();
-    document.getElementById('autoStartInfo').textContent = '00:00 출발 대기 중 (기본 -2s 보정)';
   }
 
   function clearLyrics() {
@@ -598,7 +597,7 @@
     waitingForSongStart = false;
     document.getElementById('rawLyrics').value = '';
     document.getElementById('recognizedText').textContent = '-';
-    document.getElementById('autoStartInfo').textContent = '곡을 선택하면 기본 -2s 보정으로 대기합니다';
+    document.getElementById('autoStartInfo').textContent = '곡을 선택하면 음성 인식을 켜고 기다립니다';
     renderList();
     updateElapsedDisplay();
     broadcast();
@@ -669,7 +668,7 @@
   function checkSpokenStart(spoken) {
     if (!waitingForSongStart || hasStartedCurrentSong || !lyrics.length) return;
     const spokenJamo = decomposeHangul(spoken);
-    if (spokenJamo.length < 3) return;
+    if (spokenJamo.length < 2) return;
 
     const searchLimit = Math.min(lyrics.length, 6);
     let bestIdx = 0;
@@ -685,7 +684,7 @@
       }
     }
 
-    if (bestScore >= 0.35) {
+    if (bestScore >= 0.22) {
       triggerSpokenStartAtLine(bestIdx);
     }
   }
@@ -699,7 +698,10 @@
 
   function startSttForAutoStart() {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) return;
+    if (!SpeechRecognition) {
+      document.getElementById('autoStartInfo').textContent = '이 브라우저는 음성인식 미지원 · ▶ 재생 또는 줄 클릭으로 시작';
+      return;
+    }
 
     stopStt();
     recognition = new SpeechRecognition();
@@ -709,6 +711,7 @@
 
     recognition.onstart = () => {
       isSttRunning = true;
+      document.getElementById('autoStartInfo').textContent = '음성 인식 대기 중 · 노래 부르면 자동 출발 (기본 -2s)';
     };
 
     recognition.onresult = (event) => {
@@ -720,6 +723,14 @@
       checkSpokenStart(transcript);
     };
 
+    recognition.onerror = (e) => {
+      if (e.error === 'not-allowed') {
+        document.getElementById('autoStartInfo').textContent = '마이크 권한 차단됨 · 권한 허용 후 다시 선택하거나 ▶ 재생 클릭';
+      } else {
+        document.getElementById('autoStartInfo').textContent = `음성인식 알림(${e.error}) · 계속 대기 또는 ▶ 재생 클릭`;
+      }
+    };
+
     recognition.onend = () => {
       if (isSttRunning && waitingForSongStart && !hasStartedCurrentSong) {
         try { recognition.start(); } catch (e) {}
@@ -728,7 +739,9 @@
 
     try {
       recognition.start();
-    } catch (e) {}
+    } catch (e) {
+      document.getElementById('autoStartInfo').textContent = '음성인식 시작 실패 · ▶ 재생 또는 줄 클릭으로 시작';
+    }
   }
 
   function changeLang() {
