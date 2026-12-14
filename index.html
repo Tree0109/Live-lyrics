@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<title>플로팅 가사 컨트롤러 (자동 시작 + 시간 진행)</title>
+<title>플로팅 가사 컨트롤러 (스타일 커스텀 + 시간 진행)</title>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
   body { font-family: 'Pretendard', 'Noto Sans KR', sans-serif; background: #141417; color: #f4f4f5; margin: 0; padding: 18px; display: flex; gap: 18px; height: 100vh; box-sizing: border-box; }
@@ -10,6 +10,7 @@
   textarea { flex: 1; background: #141417; color: #fff; border: 1px solid #32323c; border-radius: 8px; padding: 12px; font-size: 14px; line-height: 1.65; resize: none; }
   .row { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
   input, select { background: #141417; color: #fff; border: 1px solid #32323c; padding: 7px 10px; border-radius: 8px; font-size: 13px; }
+  input[type="color"] { padding: 2px 4px; width: 42px; height: 32px; cursor: pointer; }
   button { padding: 8px 12px; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; background: #3b82f6; color: #fff; font-size: 13px; white-space: nowrap; }
   button:hover { filter: brightness(1.08); }
   button.stop { background: #ef4444; }
@@ -26,7 +27,7 @@
   .result-title { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .result-meta { color: #a1a1aa; font-size: 11px; flex-shrink: 0; }
 
-  .timer-bar { background: #141417; padding: 9px 12px; border-radius: 8px; border: 1px solid #32323c; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+  .bar-box { background: #141417; padding: 9px 12px; border-radius: 8px; border: 1px solid #32323c; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 13px; }
   .time-badge { font-variant-numeric: tabular-nums; font-weight: 800; color: #facc15; font-size: 15px; }
 
   .status-box { background: #141417; padding: 10px 12px; border-radius: 8px; font-size: 12px; border-left: 4px solid #facc15; line-height: 1.55; }
@@ -41,17 +42,38 @@
 <body>
 
 <div class="panel">
-  <h3 style="margin:0;">1. 가사 검색 & 자동 시간 진행</h3>
+  <h3 style="margin:0;">1. 가사 검색 & 오버레이 스타일</h3>
 
   <div class="search-box">
     <div class="row">
-      <input type="text" id="songQuery" placeholder="곡 제목 또는 가수 검색 (예: 꿈꾸던 어른이 되었나요)" style="flex:1;" onkeydown="if(event.key==='Enter') searchLyrics()">
+      <input type="text" id="songQuery" placeholder="곡 제목 또는 가수 검색" style="flex:1;" onkeydown="if(event.key==='Enter') searchLyrics()">
       <button class="search-btn" onclick="searchLyrics()">🔍 검색</button>
     </div>
     <div class="search-results" id="searchResults"></div>
   </div>
 
-  <div class="timer-bar">
+  <!-- 폰트 / 크기 / 색상 설정 -->
+  <div class="bar-box">
+    <div class="row">
+      <span style="font-size:12px; color:#a1a1aa;">폰트</span>
+      <select id="fontSelect" onchange="saveAndBroadcastStyle()">
+        <option value="'Pretendard', 'Noto Sans KR', sans-serif">모던 고딕 (Pretendard)</option>
+        <option value="'Malgun Gothic', '맑은 고딕', sans-serif">맑은 고딕</option>
+        <option value="'GmarketSans', 'Noto Sans KR', sans-serif">굵은 제목체</option>
+        <option value="'Nanum Myeongjo', 'Batang', serif">감성 명조체</option>
+        <option value="sans-serif">시스템 기본</option>
+      </select>
+
+      <span style="font-size:12px; color:#a1a1aa;">크기</span>
+      <input type="number" id="fontSizeInput" value="40" min="20" max="90" style="width:56px; padding:4px 6px;" onchange="saveAndBroadcastStyle()">px
+
+      <span style="font-size:12px; color:#a1a1aa;">색상</span>
+      <input type="color" id="fontColorInput" value="#ffffff" onchange="saveAndBroadcastStyle()">
+    </div>
+  </div>
+
+  <!-- 타이머 및 싱크 바 -->
+  <div class="bar-box">
     <div class="row">
       <button class="time-btn" id="playBtn" onclick="toggleTimer()">▶ 재생 시작</button>
       <button class="time-btn" onclick="resetTimer()">↺ 0초</button>
@@ -95,10 +117,11 @@
 
 <script>
   const DEFAULT_ROOM = 'tree0109-floating-lyrics-v1';
+  const STYLE_STORAGE_KEY = 'floating_lyrics_style_v1';
 
   let peer = null;
   let connections = [];
-  let lyrics = [];            // { text: string, estSec: number }
+  let lyrics = [];
   let currentIndex = 0;
   let anchorIndex = 0;
   let anchorSec = 0;
@@ -111,6 +134,31 @@
   let isTimerRunning = false;
   let elapsedSec = 0;
   let syncOffsetSec = 0;
+
+  function getCurrentStyle() {
+    return {
+      fontFamily: document.getElementById('fontSelect').value,
+      fontSize: Number(document.getElementById('fontSizeInput').value) || 40,
+      color: document.getElementById('fontColorInput').value || '#ffffff'
+    };
+  }
+
+  function loadSavedStyle() {
+    try {
+      const raw = localStorage.getItem(STYLE_STORAGE_KEY);
+      if (!raw) return;
+      const st = JSON.parse(raw);
+      if (st.fontFamily) document.getElementById('fontSelect').value = st.fontFamily;
+      if (st.fontSize) document.getElementById('fontSizeInput').value = st.fontSize;
+      if (st.color) document.getElementById('fontColorInput').value = st.color;
+    } catch (e) {}
+  }
+
+  function saveAndBroadcastStyle() {
+    const st = getCurrentStyle();
+    localStorage.setItem(STYLE_STORAGE_KEY, JSON.stringify(st));
+    broadcast();
+  }
 
   function formatSec(sec) {
     const s = Math.max(0, Math.floor(sec));
@@ -264,7 +312,8 @@
   function getPayload() {
     return {
       current: lyrics[currentIndex]?.text || '',
-      next: lyrics[currentIndex + 1]?.text || ''
+      next: lyrics[currentIndex + 1]?.text || '',
+      style: getCurrentStyle()
     };
   }
 
@@ -317,7 +366,6 @@
     }
   }
 
-  // 가사 적용과 동시에 타이머 + 시작점 인식 자동 시작
   function applyLyricsAndAutoStart() {
     const raw = document.getElementById('rawLyrics').value;
     const lines = raw.split('\n').map(line => line.trim()).filter(Boolean);
@@ -519,6 +567,7 @@
     }
   });
 
+  loadSavedStyle();
   updateElapsedDisplay();
   initPeer();
 </script>
