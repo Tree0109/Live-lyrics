@@ -12,7 +12,6 @@
     overflow: hidden;
     width: 100vw;
     height: 100vh;
-    font-family: 'Pretendard', 'Noto Sans KR', sans-serif;
   }
   .stage {
     width: 100%;
@@ -22,19 +21,20 @@
     justify-content: center;
     align-items: center;
     text-align: center;
-    padding: 14px 32px;
-    gap: 8px;
+    padding: 12px 28px;
+    gap: 6px;
   }
-  .lyric-text {
+  .lyric-line {
     width: 100%;
     text-align: center;
+    font-family: 'Pretendard', 'Noto Sans KR', sans-serif;
     font-size: 40px;
     font-weight: 800;
     line-height: 1.28;
     letter-spacing: -0.02em;
-    word-break: keep-all;
     color: #ffffff;
     opacity: 0.96;
+    word-break: keep-all;
     -webkit-text-stroke: 1.5px rgba(0, 0, 0, 0.88);
     text-shadow: 0 3px 10px rgba(0, 0, 0, 0.92), 0 0 16px rgba(0, 0, 0, 0.65);
     transition: opacity 0.2s ease, transform 0.2s ease;
@@ -43,7 +43,7 @@
     animation: popIn 0.22s ease-out;
   }
   @keyframes popIn {
-    from { opacity: 0.55; transform: translateY(6px); }
+    from { opacity: 0.5; transform: translateY(6px); }
     to { opacity: 0.96; transform: translateY(0); }
   }
 </style>
@@ -51,8 +51,8 @@
 <body>
 
 <div class="stage">
-  <div class="lyric-text" id="currentLine"></div>
-  <div class="lyric-text" id="nextLine"></div>
+  <div class="lyric-line" id="currentLine"></div>
+  <div class="lyric-line" id="nextLine"></div>
 </div>
 
 <script>
@@ -66,9 +66,23 @@
   let peer = null;
   let conn = null;
 
-  function renderLyrics(current, next) {
-    currentEl.textContent = current || '';
-    nextEl.textContent = next || '';
+  function applyStyle(style) {
+    if (!style) return;
+    [currentEl, nextEl].forEach(el => {
+      if (style.fontFamily) el.style.fontFamily = style.fontFamily;
+      if (style.fontSize) el.style.fontSize = `${style.fontSize}px`;
+      if (style.color) el.style.color = style.color;
+    });
+  }
+
+  function renderLyrics(data) {
+    const current = data.current || '';
+    const next = data.next || '';
+
+    if (data.style) applyStyle(data.style);
+
+    currentEl.textContent = current;
+    nextEl.textContent = next;
 
     currentEl.classList.remove('pop');
     nextEl.classList.remove('pop');
@@ -84,7 +98,7 @@
     peer.on('open', () => {
       conn = peer.connect(roomId);
       conn.on('data', (data) => {
-        renderLyrics(data.current, data.next);
+        renderLyrics(data);
       });
       conn.on('close', () => setTimeout(connect, 2000));
     });
