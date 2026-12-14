@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>방송용 가사 오버레이</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: transparent !important;
+    background-color: rgba(0, 0, 0, 0) !important;
+    overflow: hidden;
+    font-family: 'Pretendard', 'Noto Sans KR', sans-serif;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    width: 100vw;
+    text-align: center;
+    padding: 20px;
+  }
+  .lyric-container {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 100%;
+  }
+  .line {
+    transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9), 0 0 14px rgba(0, 0, 0, 0.75);
+    word-break: keep-all;
+  }
+  .current {
+    font-size: 42px;
+    font-weight: 800;
+    color: #ffffff;
+  }
+  .current span {
+    background: linear-gradient(transparent 60%, rgba(236, 72, 153, 0.6) 60%);
+    padding: 0 8px;
+    border-radius: 4px;
+  }
+  .next {
+    font-size: 26px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.7);
+  }
+  .animate-in {
+    animation: slideUp 0.35s ease-out;
+  }
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+</style>
+</head>
+<body>
+
+<div class="lyric-container">
+  <div class="line current" id="currentLine"><span></span></div>
+  <div class="line next" id="nextLine"></div>
+</div>
+
+<script>
+  const params = new URLSearchParams(window.location.search);
+  const targetRoom = params.get('room');
+  const currentEl = document.getElementById('currentLine');
+  const nextEl = document.getElementById('nextLine');
+
+  let peer = null;
+  let conn = null;
+
+  function renderLyric(current, next) {
+    currentEl.innerHTML = current ? `<span>${current}</span>` : '';
+    nextEl.textContent = next || '';
+
+    currentEl.classList.remove('animate-in');
+    void currentEl.offsetWidth;
+    currentEl.classList.add('animate-in');
+  }
+
+  function connectToController() {
+    if (!targetRoom) {
+      renderLyric('URL에 ?room=방ID 파라미터가 필요합니다', '');
+      return;
+    }
+
+    if (peer) peer.destroy();
+    peer = new Peer();
+
+    peer.on('open', () => {
+      conn = peer.connect(targetRoom);
+
+      conn.on('data', (data) => {
+        renderLyric(data.current, data.next);
+      });
+
+      conn.on('close', () => {
+        setTimeout(connectToController, 3000);
+      });
+    });
+
+    peer.on('error', () => {
+      setTimeout(connectToController, 3000);
+    });
+  }
+
+  connectToController();
+</script>
+</body>
+</html>
