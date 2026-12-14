@@ -2,278 +2,113 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<title>라이브 가사 컨트롤러 (OBS & 프릭샷 공용)</title>
+<title>플로팅 가사 오버레이</title>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
-  body { font-family: 'Pretendard', sans-serif; background: #18181b; color: #f4f4f5; margin: 0; padding: 20px; display: flex; gap: 20px; height: 100vh; box-sizing: border-box; }
-  .panel { flex: 1; display: flex; flex-direction: column; gap: 12px; background: #27272a; padding: 20px; border-radius: 12px; }
-  textarea { flex: 1; background: #18181b; color: #fff; border: 1px solid #3f3f46; border-radius: 8px; padding: 12px; font-size: 15px; line-height: 1.6; resize: none; }
-  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  input, select { background: #18181b; color: #fff; border: 1px solid #3f3f46; padding: 8px 12px; border-radius: 8px; font-size: 14px; }
-  button { padding: 9px 14px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; background: #3b82f6; color: white; transition: 0.2s; font-size: 14px; }
-  button:hover { background: #2563eb; }
-  button.stop { background: #ef4444; }
-  button.copy { background: #10b981; }
-  .status-box { background: #18181b; padding: 12px; border-radius: 8px; font-size: 13px; border-left: 4px solid #ec4899; line-height: 1.5; }
-  .lyric-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 5px; }
-  .lyric-item { padding: 10px 14px; border-radius: 6px; background: #18181b; cursor: pointer; opacity: 0.6; transition: 0.2s; }
-  .lyric-item:hover { opacity: 0.9; }
-  .lyric-item.active { opacity: 1; background: #ec4899; color: #fff; font-weight: bold; }
-  .lyric-item.next { opacity: 0.85; border: 1px solid #ec4899; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: transparent !important;
+    background-color: rgba(0, 0, 0, 0) !important;
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
+    font-family: 'Pretendard', 'Noto Sans KR', sans-serif;
+  }
+  .stage {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 16px 36px;
+    gap: 10px;
+  }
+  .line-wrap {
+    width: 100%;
+    display: flex;
+  }
+  .line-wrap.top {
+    justify-content: flex-start;
+  }
+  .line-wrap.bottom {
+    justify-content: flex-end;
+  }
+  .lyric-text {
+    font-size: 44px;
+    font-weight: 900;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+    word-break: keep-all;
+    -webkit-text-stroke: 1.5px rgba(0, 0, 0, 0.85);
+    text-shadow: 0 3px 10px rgba(0, 0, 0, 0.9), 0 0 18px rgba(0, 0, 0, 0.65);
+    transition: transform 0.25s ease, opacity 0.25s ease;
+  }
+  .lyric-text.current {
+    color: #facc15;
+    opacity: 1;
+  }
+  .lyric-text.next {
+    font-size: 36px;
+    font-weight: 800;
+    color: #ffffff;
+    opacity: 0.92;
+  }
+  .pop {
+    animation: popIn 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+  @keyframes popIn {
+    from { opacity: 0.3; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
 </style>
 </head>
 <body>
 
-<div class="panel">
-  <h2 style="margin:0;">1. 방송 연동 & 가사 입력</h2>
-  
-  <div class="row">
-    <label style="font-size:13px; color:#a1a1aa;">방 ID:</label>
-    <input type="text" id="roomIdInput" placeholder="영문/숫자 방 ID" style="width:150px;">
-    <button onclick="initPeer()">연결/변경</button>
-    <button class="copy" onclick="copyOverlayUrl()">📋 OBS·프릭샷용 URL 복사</button>
+<div class="stage">
+  <div class="line-wrap top">
+    <div class="lyric-text current" id="currentLine"></div>
   </div>
-
-  <textarea id="rawLyrics" placeholder="가사를 한 줄씩 붙여넣으세요.&#10;(빈 줄은 자동으로 무시됩니다)"></textarea>
-  
-  <div class="row">
-    <button onclick="loadLyrics()">가사 적용</button>
-    <select id="langSelect" onchange="changeLang()">
-      <option value="ko-KR">한국어 (ko-KR)</option>
-      <option value="ja-JP">일본어 (ja-JP)</option>
-      <option value="en-US">영어 (en-US)</option>
-    </select>
-    <button id="micBtn" onclick="toggleMic()">🎤 마이크 인식 시작</button>
+  <div class="line-wrap bottom">
+    <div class="lyric-text next" id="nextLine"></div>
   </div>
-
-  <div class="status-box">
-    <div><strong>연동 상태:</strong> <span id="connStatus">초기화 중...</span> (연결된 오버레이: <span id="peerCount">0</span>개)</div>
-    <div><strong>마이크 상태:</strong> <span id="micStatus">대기 중</span></div>
-    <div style="color:#a1a1aa;"><strong>인식된 음성:</strong> <span id="recognizedText">-</span></div>
-  </div>
-</div>
-
-<div class="panel">
-  <h2 style="margin:0;">2. 실시간 가사 추적 (클릭 또는 ↑/↓ 보정)</h2>
-  <div class="lyric-list" id="lyricList"></div>
 </div>
 
 <script>
+  const DEFAULT_ROOM = 'tree0109-floating-lyrics-v1';
+  const params = new URLSearchParams(window.location.search);
+  const roomId = params.get('room') || DEFAULT_ROOM;
+
+  const currentEl = document.getElementById('currentLine');
+  const nextEl = document.getElementById('nextLine');
+
   let peer = null;
-  let connections = [];
-  let lyrics = [];
-  let currentIndex = 0;
-  let recognition = null;
-  let isListening = false;
+  let conn = null;
 
-  // 저장된 방 ID 불러오기 또는 자동 생성
-  const savedRoom = localStorage.getItem('lyrics_room_id') || 'live-' + Math.random().toString(36).substring(2, 8);
-  document.getElementById('roomIdInput').value = savedRoom;
+  function renderLyrics(current, next) {
+    currentEl.textContent = current || '';
+    nextEl.textContent = next || '';
 
-  function initPeer() {
-    const roomId = document.getElementById('roomIdInput').value.trim();
-    if (!roomId) return alert('방 ID를 입력해 주세요.');
-    localStorage.setItem('lyrics_room_id', roomId);
+    currentEl.classList.remove('pop');
+    void currentEl.offsetWidth;
+    if (current) currentEl.classList.add('pop');
+  }
 
+  function connect() {
     if (peer) peer.destroy();
-    connections = [];
-    updatePeerCount();
+    peer = new Peer();
 
-    peer = new Peer(roomId);
-
-    peer.on('open', (id) => {
-      document.getElementById('connStatus').textContent = `준비 완료 (ID: ${id})`;
-    });
-
-    peer.on('connection', (conn) => {
-      connections.push(conn);
-      updatePeerCount();
-
-      conn.on('open', () => {
-        // 새로 연결된 오버레이에 현재 가사 즉시 전송
-        conn.send(getCurrentPayload());
+    peer.on('open', () => {
+      conn = peer.connect(roomId);
+      conn.on('data', (data) => {
+        renderLyrics(data.current, data.next);
       });
-
-      conn.on('close', () => {
-        connections = connections.filter(c => c !== conn);
-        updatePeerCount();
-      });
+      conn.on('close', () => setTimeout(connect, 2000));
     });
 
-    peer.on('error', (err) => {
-      document.getElementById('connStatus').textContent = `오류: ${err.type} (다른 ID를 써보세요)`;
-    });
+    peer.on('error', () => setTimeout(connect, 2000));
   }
 
-  function updatePeerCount() {
-    document.getElementById('peerCount').textContent = connections.length;
-  }
-
-  function copyOverlayUrl() {
-    const roomId = document.getElementById('roomIdInput').value.trim();
-    const baseUrl = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1);
-    const fullUrl = `${baseUrl}overlay.html?room=${encodeURIComponent(roomId)}`;
-    navigator.clipboard.writeText(fullUrl).then(() => {
-      alert(`오버레이 URL이 복사되었습니다!\nOBS와 프릭샷 웹 소스에 붙여넣으세요:\n\n${fullUrl}`);
-    });
-  }
-
-  function getCurrentPayload() {
-    return {
-      current: lyrics[currentIndex] || '',
-      next: lyrics[currentIndex + 1] || ''
-    };
-  }
-
-  function broadcastState() {
-    const payload = getCurrentPayload();
-    connections.forEach(conn => {
-      if (conn.open) conn.send(payload);
-    });
-  }
-
-  // 한글 자모 분해
-  function decomposeHangul(str) {
-    const CHO = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
-    const JUNG = ['ㅏ','ㅐ','ㅑ','ㅒ','ㅓ','ㅔ','ㅕ','ㅖ','ㅗ','ㅘ','ㅙ','ㅚ','ㅛ','ㅜ','ㅝ','ㅞ','ㅟ','ㅠ','ㅡ','ㅢ','ㅣ'];
-    const JONG = ['','ㄱ','ㄲ','ㄳ','ㄴ','ㄵ','ㄶ','ㄷ','ㄹ','ㄺ','ㄻ','ㄼ','ㄽ','ㄾ','ㄿ','ㅀ','ㅁ','ㅂ','ㅄ','ㅅ','ㅆ','ㅇ','ㅈ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
-    let result = '';
-    for (let i = 0; i < str.length; i++) {
-      const code = str.charCodeAt(i) - 44032;
-      if (code >= 0 && code <= 11171) {
-        result += CHO[Math.floor(code / 588)] + JUNG[Math.floor((code % 588) / 28)] + JONG[code % 28];
-      } else if (/[a-zA-Z0-9\u3040-\u30ff\u4e00-\u9faf]/.test(str[i])) {
-        result += str[i].toLowerCase();
-      }
-    }
-    return result;
-  }
-
-  function getSimilarity(s1, s2) {
-    const a = decomposeHangul(s1);
-    const b = decomposeHangul(s2);
-    if (!a.length || !b.length) return 0;
-    const matrix = Array.from({ length: a.length + 1 }, (_, i) => [i]);
-    for (let j = 0; j <= b.length; j++) matrix[0][j] = j;
-    for (let i = 1; i <= a.length; i++) {
-      for (let j = 1; j <= b.length; j++) {
-        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-        matrix[i][j] = Math.min(matrix[i - 1][j] + 1, matrix[i][j - 1] + 1, matrix[i - 1][j - 1] + cost);
-      }
-    }
-    return 1 - matrix[a.length][b.length] / Math.max(a.length, b.length);
-  }
-
-  function loadLyrics() {
-    const raw = document.getElementById('rawLyrics').value;
-    lyrics = raw.split('\n').map(line => line.trim()).filter(line => line.length > 0);
-    currentIndex = 0;
-    renderList();
-    broadcastState();
-  }
-
-  function renderList() {
-    const listEl = document.getElementById('lyricList');
-    listEl.innerHTML = '';
-    lyrics.forEach((line, idx) => {
-      const div = document.createElement('div');
-      div.className = 'lyric-item' + (idx === currentIndex ? ' active' : idx === currentIndex + 1 ? ' next' : '');
-      div.textContent = `${idx + 1}. ${line}`;
-      div.onclick = () => setIndex(idx);
-      listEl.appendChild(div);
-    });
-    const activeEl = listEl.querySelector('.active');
-    if (activeEl) activeEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }
-
-  function setIndex(idx) {
-    if (idx < 0 || idx >= lyrics.length) return;
-    currentIndex = idx;
-    renderList();
-    broadcastState();
-  }
-
-  function matchLyric(spokenText) {
-    if (!lyrics.length) return;
-    const start = Math.max(0, currentIndex - 1);
-    const end = Math.min(lyrics.length - 1, currentIndex + 3);
-    
-    let bestIdx = currentIndex;
-    let bestScore = 0;
-
-    for (let i = start; i <= end; i++) {
-      const target = lyrics[i];
-      const subTarget = target.slice(0, Math.max(spokenText.length + 2, 4));
-      const score = Math.max(getSimilarity(spokenText, target), getSimilarity(spokenText, subTarget));
-      const weightedScore = (i === currentIndex + 1) ? score * 1.1 : score;
-
-      if (weightedScore > bestScore) {
-        bestScore = weightedScore;
-        bestIdx = i;
-      }
-    }
-
-    if (bestScore >= 0.42 && bestIdx !== currentIndex) {
-      setIndex(bestIdx);
-    }
-  }
-
-  function changeLang() {
-    if (isListening) {
-      toggleMic();
-      setTimeout(toggleMic, 300);
-    }
-  }
-
-  function toggleMic() {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) return alert('크롬(Chrome) 또는 엣지(Edge) 브라우저를 사용해 주세요.');
-
-    if (isListening) {
-      isListening = false;
-      recognition.stop();
-      document.getElementById('micBtn').textContent = '🎤 마이크 인식 시작';
-      document.getElementById('micBtn').classList.remove('stop');
-      document.getElementById('micStatus').textContent = '중지됨';
-      return;
-    }
-
-    recognition = new SpeechRecognition();
-    recognition.lang = document.getElementById('langSelect').value;
-    recognition.continuous = true;
-    recognition.interimResults = true;
-
-    recognition.onstart = () => {
-      isListening = true;
-      document.getElementById('micBtn').textContent = '⏹ 인식 중지';
-      document.getElementById('micBtn').classList.add('stop');
-      document.getElementById('micStatus').textContent = '실시간 음성 듣는 중...';
-    };
-
-    recognition.onresult = (event) => {
-      let interim = '';
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        interim += event.results[i][0].transcript;
-      }
-      document.getElementById('recognizedText').textContent = interim;
-      matchLyric(interim);
-    };
-
-    recognition.onend = () => {
-      if (isListening) recognition.start();
-    };
-
-    recognition.start();
-  }
-
-  window.addEventListener('keydown', (e) => {
-    if (document.activeElement.tagName === 'TEXTAREA' || document.activeElement.tagName === 'INPUT') return;
-    if (e.key === 'ArrowDown') { e.preventDefault(); setIndex(currentIndex + 1); }
-    if (e.key === 'ArrowUp') { e.preventDefault(); setIndex(currentIndex - 1); }
-  });
-
-  // 페이지 로드 시 자동 연결
-  initPeer();
+  connect();
 </script>
 </body>
 </html>
