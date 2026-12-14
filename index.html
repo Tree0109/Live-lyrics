@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<title>플로팅 가사 컨트롤러 (음성 자동 출발 · 기본 -2s 보정)</title>
+<title>플로팅 가사 컨트롤러 (실시간 입력% · 음성 자동 출발 · -2s 보정 · LRC 싱크)</title>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
   body { font-family: 'Pretendard', 'Noto Sans KR', sans-serif; background: #141417; color: #f4f4f5; margin: 0; padding: 18px; display: flex; gap: 18px; height: 100vh; box-sizing: border-box; }
@@ -28,8 +28,8 @@
 
   .bar-box { background: #141417; padding: 9px 12px; border-radius: 8px; border: 1px solid #32323c; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 13px; }
   .time-badge { font-variant-numeric: tabular-nums; font-weight: 800; color: #facc15; font-size: 15px; }
-  .meter-bar { width: 80px; height: 8px; background: #27272e; border-radius: 999px; overflow: hidden; display: inline-block; vertical-align: middle; }
-  .meter-fill { height: 100%; width: 0%; background: #22c55e; transition: width 0.08s linear; }
+  .meter-bar { width: 110px; height: 10px; background: #27272e; border-radius: 999px; overflow: hidden; display: inline-block; vertical-align: middle; }
+  .meter-fill { height: 100%; width: 0%; background: #22c55e; transition: width 0.06s linear, background-color 0.12s ease; }
 
   .status-box { background: #141417; padding: 10px 12px; border-radius: 8px; font-size: 12px; border-left: 4px solid #facc15; line-height: 1.55; }
   .lyric-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 4px; }
@@ -53,12 +53,12 @@
     <div class="search-results" id="searchResults"></div>
   </div>
 
-  <!-- 마이크 선택 + 레벨 미터 -->
+  <!-- 마이크 선택 + 실시간 입력 레벨(%) -->
   <div class="bar-box">
     <div class="row" style="width:100%; justify-content:space-between;">
       <div class="row" style="flex:1; min-width:0;">
         <span style="font-size:12px; color:#a1a1aa;">마이크</span>
-        <select id="micSelect" style="flex:1; max-width:260px;" onchange="switchMicDevice()">
+        <select id="micSelect" style="flex:1; max-width:250px;" onchange="switchMicDevice()">
           <option value="">기본 마이크</option>
         </select>
         <button class="time-btn" onclick="refreshMicDevices()">↻</button>
@@ -66,6 +66,7 @@
       <div class="row">
         <span style="font-size:11px; color:#a1a1aa;">입력</span>
         <span class="meter-bar"><span class="meter-fill" id="micMeter"></span></span>
+        <span id="micLevelText" style="font-size:11px; font-variant-numeric:tabular-nums; color:#22c55e; min-width:36px; text-align:right; font-weight:700;">0%</span>
       </div>
     </div>
   </div>
@@ -225,9 +226,16 @@
     if (micStream) micStream.getTracks().forEach(t => t.stop());
     if (audioCtx) {
       try { await audioCtx.close(); } catch (e) {}
+      audioCtx = null;
     }
 
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+    const meterEl = document.getElementById('micMeter');
+    const levelTextEl = document.getElementById('micLevelText');
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (levelTextEl) levelTextEl.textContent = 'N/A';
+      return;
+    }
 
     try {
       const constraints = {
@@ -253,19 +261,17 @@
       const src = audioCtx.createMediaStreamSource(micStream);
       analyser = audioCtx.createAnalyser();
       analyser.fftSize = 1024;
-      analyser.smoothingTimeConstant = 0.5;
+      analyser.smoothingTimeConstant = 0.45;
       src.connect(analyser);
 
       const freqData = new Uint8Array(analyser.frequencyBinCount);
       const timeData = new Uint8Array(analyser.fftSize);
-      const meterEl = document.getElementById('micMeter');
 
       const tick = () => {
         if (!analyser) return;
         analyser.getByteFrequencyData(freqData);
         analyser.getByteTimeDomainData(timeData);
 
-        // 파형(TimeDomain) RMS 계산으로 실제 입력 레벨을 직관적으로 반영
         let sumSq = 0;
         for (let i = 0; i < timeData.length; i++) {
           const norm = (timeData[i] - 128) / 128;
@@ -273,23 +279,34 @@
         }
         const rms = Math.sqrt(sumSq / timeData.length);
 
-        // 주파수 평균도 함께 섞어서 보컬/악기 신호가 잘 보이게 보정
         let fSum = 0;
         for (let i = 1; i < freqData.length; i++) fSum += freqData[i];
         const fAvg = fSum / Math.max(1, freqData.length - 1);
 
-        const level = Math.max(rms * 260, (fAvg / 55) * 100);
-        const pct = Math.max(0, Math.min(100, Math.round(level)));
-        meterEl.style.width = `${pct}%`;
+        const pct = Math.max(0, Math.min(100, Math.round(Math.max(rms * 320, (fAvg / 45) * 100))));
+
+        if (meterEl) {
+          meterEl.style.width = `${pct}%`;
+          meterEl.style.background = pct >= 75 ? '#ef4444' : pct >= 35 ? '#facc15' : '#22c55e';
+        }
+        if (levelTextEl) {
+          levelTextEl.textContent = `${pct}%`;
+          levelTextEl.style.color = pct >= 75 ? '#ef4444' : pct >= 35 ? '#facc15' : '#22c55e';
+        }
 
         meterRafId = requestAnimationFrame(tick);
       };
       meterRafId = requestAnimationFrame(tick);
     } catch (e) {
-      document.getElementById('autoStartInfo').textContent = '선택한 오디오 입력을 열지 못했습니다 · ▶ 재생으로 시작 가능';
+      if (meterEl) meterEl.style.width = '0%';
+      if (levelTextEl) {
+        levelTextEl.textContent = '권한/오류';
+        levelTextEl.style.color = '#f87171';
+      }
+      document.getElementById('autoStartInfo').textContent = '선택한 마이크를 열지 못했습니다 · ▶ 재생으로 시작 가능';
     }
   }
-  
+
   async function switchMicDevice() {
     await attachSelectedMicStream();
   }
