@@ -5,108 +5,117 @@
 <title>플로팅 가사 오버레이</title>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
-    background: transparent !important;
-    background-color: rgba(0, 0, 0, 0) !important;
-    overflow: hidden;
-    width: 100vw;
-    height: 100vh;
-  }
-  .stage {
+    margin: 0;
+    padding: 0;
     width: 100%;
     height: 100%;
+    background: transparent;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .lyric-wrap {
+    width: 92%;
+    max-width: 1400px;
+    text-align: center;
     display: flex;
     flex-direction: column;
-    justify-content: center;
     align-items: center;
-    text-align: center;
-    padding: 12px 28px;
-    gap: 6px;
+    justify-content: center;
+    gap: 10px;
+    user-select: none;
   }
-  .lyric-line {
-    width: 100%;
-    text-align: center;
+  .current-line {
     font-family: 'Pretendard', 'Noto Sans KR', sans-serif;
     font-size: 40px;
     font-weight: 800;
-    line-height: 1.28;
-    letter-spacing: -0.02em;
     color: #ffffff;
-    opacity: 0.96;
+    line-height: 1.35;
     word-break: keep-all;
-    -webkit-text-stroke: 1.5px rgba(0, 0, 0, 0.88);
-    text-shadow: 0 3px 10px rgba(0, 0, 0, 0.92), 0 0 16px rgba(0, 0, 0, 0.65);
-    transition: opacity 0.2s ease, transform 0.2s ease;
+    text-shadow:
+      0 2px 10px rgba(0, 0, 0, 0.95),
+      0 0 22px rgba(0, 0, 0, 0.85),
+      -1.5px -1.5px 0 #000,
+       1.5px -1.5px 0 #000,
+      -1.5px  1.5px 0 #000,
+       1.5px  1.5px 0 #000;
+    transition: opacity 0.18s ease, transform 0.18s ease;
   }
-  .pop {
-    animation: popIn 0.22s ease-out;
-  }
-  @keyframes popIn {
-    from { opacity: 0.5; transform: translateY(6px); }
-    to { opacity: 0.96; transform: translateY(0); }
+  .next-line {
+    font-family: 'Pretendard', 'Noto Sans KR', sans-serif;
+    font-size: 25px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.68);
+    line-height: 1.3;
+    word-break: keep-all;
+    text-shadow:
+      0 2px 8px rgba(0, 0, 0, 0.9),
+      -1px -1px 0 #000,
+       1px -1px 0 #000,
+      -1px  1px 0 #000,
+       1px  1px 0 #000;
   }
 </style>
 </head>
 <body>
+  <div class="lyric-wrap">
+    <div class="current-line" id="currentLine"></div>
+    <div class="next-line" id="nextLine"></div>
+  </div>
 
-<div class="stage">
-  <div class="lyric-line" id="currentLine"></div>
-  <div class="lyric-line" id="nextLine"></div>
-</div>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const TARGET_ROOM = params.get('room') || 'tree0109-floating-lyrics-v1';
 
-<script>
-  const DEFAULT_ROOM = 'tree0109-floating-lyrics-v1';
-  const params = new URLSearchParams(window.location.search);
-  const roomId = params.get('room') || DEFAULT_ROOM;
+    const currentEl = document.getElementById('currentLine');
+    const nextEl = document.getElementById('nextLine');
 
-  const currentEl = document.getElementById('currentLine');
-  const nextEl = document.getElementById('nextLine');
+    function applyStyle(style) {
+      if (!style) return;
+      const family = style.fontFamily || "'Pretendard', 'Noto Sans KR', sans-serif";
+      const size = Number(style.fontSize) || 40;
+      const color = style.color || '#ffffff';
 
-  let peer = null;
-  let conn = null;
+      currentEl.style.fontFamily = family;
+      currentEl.style.fontSize = `${size}px`;
+      currentEl.style.color = color;
 
-  function applyStyle(style) {
-    if (!style) return;
-    [currentEl, nextEl].forEach(el => {
-      if (style.fontFamily) el.style.fontFamily = style.fontFamily;
-      if (style.fontSize) el.style.fontSize = `${style.fontSize}px`;
-      if (style.color) el.style.color = style.color;
-    });
-  }
+      nextEl.style.fontFamily = family;
+      nextEl.style.fontSize = `${Math.max(16, Math.round(size * 0.64))}px`;
+    }
 
-  function renderLyrics(data) {
-    const current = data.current || '';
-    const next = data.next || '';
+    function connectToController() {
+      const peer = new Peer();
 
-    if (data.style) applyStyle(data.style);
+      peer.on('open', () => {
+        const conn = peer.connect(TARGET_ROOM, { reliable: true });
 
-    currentEl.textContent = current;
-    nextEl.textContent = next;
+        conn.on('data', (data) => {
+          if (!data) return;
+          currentEl.textContent = data.current || '';
+          nextEl.textContent = data.next || '';
+          applyStyle(data.style);
+        });
 
-    currentEl.classList.remove('pop');
-    nextEl.classList.remove('pop');
-    void currentEl.offsetWidth;
-    if (current) currentEl.classList.add('pop');
-    if (next) nextEl.classList.add('pop');
-  }
-
-  function connect() {
-    if (peer) peer.destroy();
-    peer = new Peer();
-
-    peer.on('open', () => {
-      conn = peer.connect(roomId);
-      conn.on('data', (data) => {
-        renderLyrics(data);
+        conn.on('close', () => {
+          setTimeout(() => {
+            peer.destroy();
+            connectToController();
+          }, 2000);
+        });
       });
-      conn.on('close', () => setTimeout(connect, 2000));
-    });
 
-    peer.on('error', () => setTimeout(connect, 2000));
-  }
+      peer.on('error', () => {
+        setTimeout(() => {
+          peer.destroy();
+          connectToController();
+        }, 2500);
+      });
+    }
 
-  connect();
-</script>
+    connectToController();
+  </script>
 </body>
 </html>
