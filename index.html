@@ -1,8 +1,8 @@
-\<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<title>플로팅 가사 컨트롤러 (오출발 방지 · LRC 싱크)</title>
+<title>플로팅 가사 컨트롤러 (기본 -2s 선행 보정 · LRC 싱크)</title>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
   body { font-family: 'Pretendard', 'Noto Sans KR', sans-serif; background: #141417; color: #f4f4f5; margin: 0; padding: 18px; display: flex; gap: 18px; height: 100vh; box-sizing: border-box; }
@@ -104,7 +104,7 @@
     <div>
       경과 <span class="time-badge" id="elapsedDisplay">00:00</span> /
       길이 <input type="number" id="durationSec" value="210" min="30" max="900" style="width:54px; padding:4px 6px;" onchange="recalculateTimeline()">초
-      <span style="color:#a1a1aa; font-size:11px;">(보정: <span id="offsetDisplay">0</span>s)</span>
+      <span style="color:#a1a1aa; font-size:11px;">(보정: <span id="offsetDisplay">-2</span>s)</span>
     </div>
   </div>
 
@@ -123,7 +123,7 @@
 
   <div class="status-box">
     <div><strong>연동:</strong> <span id="connStatus">연결 중...</span> (오버레이 <span id="peerCount">0</span>개) | <strong>모드:</strong> <span id="syncModeInfo">대기 중</span></div>
-    <div><strong>상태:</strong> <span id="autoStartInfo">곡을 선택하면 00:00 대기 상태로 준비됩니다</span> | <strong>음성:</strong> <span id="recognizedText" style="color:#a1a1aa;">-</span></div>
+    <div><strong>상태:</strong> <span id="autoStartInfo">곡을 선택하면 기본 -2s 보정으로 대기합니다</span> | <strong>음성:</strong> <span id="recognizedText" style="color:#a1a1aa;">-</span></div>
   </div>
 </div>
 
@@ -136,6 +136,7 @@
   const DEFAULT_ROOM = 'tree0109-floating-lyrics-v1';
   const STYLE_STORAGE_KEY = 'floating_lyrics_style_v1';
   const MIC_STORAGE_KEY = 'floating_lyrics_mic_id_v1';
+  const DEFAULT_OFFSET_SEC = -2;
 
   let peer = null;
   let connections = [];
@@ -157,7 +158,7 @@
   let timerInterval = null;
   let isTimerRunning = false;
   let elapsedSec = 0;
-  let syncOffsetSec = 0;
+  let syncOffsetSec = DEFAULT_OFFSET_SEC;
 
   function getCurrentStyle() {
     return {
@@ -315,7 +316,7 @@
   function resetTimer() {
     pauseTimer();
     elapsedSec = 0;
-    syncOffsetSec = 0;
+    syncOffsetSec = DEFAULT_OFFSET_SEC;
     currentIndex = 0;
     hasStartedCurrentSong = false;
     waitingForSongStart = lyrics.length > 0;
@@ -324,12 +325,12 @@
     broadcast();
     if (waitingForSongStart) {
       startSttForAutoStart();
-      document.getElementById('autoStartInfo').textContent = '00:00 대기 중 · 첫 가사 인식 또는 ▶ 재생 시 출발';
+      document.getElementById('autoStartInfo').textContent = '00:00 대기 중 (기본 -2s 보정)';
     }
   }
 
   function shiftOffset(delta) {
-    syncOffsetSec += delta;
+    syncOffsetSec = Number((syncOffsetSec + delta).toFixed(1));
     updateElapsedDisplay();
     recalculateTimeline();
     advanceByTimeIfEnabled();
@@ -415,7 +416,7 @@
     currentIndex = idx;
 
     if (isLrcMode && lyrics[idx].baseSec !== null) {
-      syncOffsetSec = Number((elapsedSec - lyrics[idx].baseSec).toFixed(1));
+      syncOffsetSec = Number((elapsedSec - lyrics[idx].baseSec + DEFAULT_OFFSET_SEC).toFixed(1));
     } else {
       const diff = elapsedSec - lyrics[idx].startSec;
       syncOffsetSec = Number((syncOffsetSec + diff).toFixed(1));
@@ -440,10 +441,10 @@
 
     currentIndex = idx;
     if (isLrcMode && lyrics[idx].baseSec !== null) {
-      syncOffsetSec = Number((elapsedSec - lyrics[idx].baseSec).toFixed(1));
+      syncOffsetSec = Number((elapsedSec - lyrics[idx].baseSec + DEFAULT_OFFSET_SEC).toFixed(1));
     } else {
       const diff = elapsedSec - lyrics[idx].startSec;
-      syncOffsetSec = Number((syncOffsetSec + diff).toFixed(1));
+      syncOffsetSec = Number((syncOffsetSec + diff + DEFAULT_OFFSET_SEC).toFixed(1));
     }
 
     recalculateTimeline();
@@ -451,7 +452,7 @@
     startTimer();
     stopStt();
 
-    document.getElementById('autoStartInfo').textContent = `음성 인식 출발 (${idx + 1}번 소절) · 시간 자동 진행 중`;
+    document.getElementById('autoStartInfo').textContent = `음성 인식 출발 (${idx + 1}번 소절, ${syncOffsetSec}s 보정)`;
   }
 
   function initPeer() {
@@ -557,7 +558,6 @@
     }
   }
 
-  // 곡 선택·적용 시 타이머를 멈춘 채 출발 대기만 준비 (잡음 오출발 차단)
   async function prepareAutoStart() {
     pauseTimer();
     stopStt();
@@ -566,7 +566,7 @@
     lyrics = parseLyricsInput(raw);
 
     elapsedSec = 0;
-    syncOffsetSec = 0;
+    syncOffsetSec = DEFAULT_OFFSET_SEC;
     currentIndex = 0;
     hasStartedCurrentSong = false;
     waitingForSongStart = lyrics.length > 0;
@@ -583,7 +583,7 @@
 
     await attachSelectedMicStream();
     startSttForAutoStart();
-    document.getElementById('autoStartInfo').textContent = '00:00 출발 대기 중 · 첫 가사 음성 인식 또는 ▶ 재생 / 줄 클릭으로 시작';
+    document.getElementById('autoStartInfo').textContent = '00:00 출발 대기 중 (기본 -2s 보정)';
   }
 
   function clearLyrics() {
@@ -592,13 +592,13 @@
     lyrics = [];
     isLrcMode = false;
     elapsedSec = 0;
-    syncOffsetSec = 0;
+    syncOffsetSec = DEFAULT_OFFSET_SEC;
     currentIndex = 0;
     hasStartedCurrentSong = false;
     waitingForSongStart = false;
     document.getElementById('rawLyrics').value = '';
     document.getElementById('recognizedText').textContent = '-';
-    document.getElementById('autoStartInfo').textContent = '곡을 선택하면 00:00 대기 상태로 준비됩니다';
+    document.getElementById('autoStartInfo').textContent = '곡을 선택하면 기본 -2s 보정으로 대기합니다';
     renderList();
     updateElapsedDisplay();
     broadcast();
