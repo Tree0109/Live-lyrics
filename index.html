@@ -184,7 +184,7 @@
       <button class="time-btn" onclick="shiftOffset(-1)">-1s</button>
       <button class="time-btn" onclick="shiftOffset(1)">+1s</button>
       <label style="display:flex; align-items:center; gap:4px; cursor:pointer; font-size:12px;">
-        <input type="checkbox" id="autoTimeCheck"> 시간 자동 넘김
+        <input type="checkbox" id="autoTimeCheck" checked> 시간 자동 넘김
       </label>
     </div>
     <div>
@@ -688,7 +688,6 @@
     timerInterval = setInterval(() => {
       elapsedSec += 0.5;
       updateElapsedDisplay();
-      // 관리자 모드에서는 자동 계산 시간으로 구절이 넘어가지 않음
       if (!isAdminMode && isFloatingLive && document.getElementById('autoTimeCheck').checked) {
         syncIndexToCurrentTime(elapsedSec);
       }
@@ -850,7 +849,6 @@
   function recalculateTimeline() {
     if (!lyrics.length) return;
 
-    // 관리자 모드에서는 자동 계산 시간으로 구절이 넘어가지 않도록 startSec을 자동 산출하지 않음
     if (isAdminMode) {
       lyrics.forEach(item => {
         item.startSec = (item.baseSec !== null && item.baseSec !== undefined)
@@ -889,7 +887,6 @@
   }
 
   function syncIndexToCurrentTime(nowSec) {
-    // 관리자 모드에서는 자동으로 다음 소절로 넘어가지 않음
     if (isAdminMode) return;
     if (!lyrics.length) return;
 
@@ -963,7 +960,7 @@
     });
 
     peer.on('error', (err) => {
-      document.getElementById('connStatus').textContent = `연결 재시도 (${err.type})`;
+      document.getElementById('connStatus').textContent = `연결 오류 (${err.type || err.message || 'unknown'})`;
     });
   }
 
@@ -1014,9 +1011,9 @@
 
     try {
       const res = await fetch(`${SHARED_SONGS_URL}?v=${Date.now()}`);
-      if (!res.ok) throw new Error('no songs.json');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      if (!Array.isArray(data)) throw new Error('invalid json');
+      if (!Array.isArray(data)) throw new Error('배열 형식([ ... ])이 아님');
 
       sharedSongsCache = data.filter(item => item && item.title && item.lyrics);
       document.getElementById('sharedCountBadge').textContent = sharedSongsCache.length;
@@ -1052,7 +1049,8 @@
     } catch (e) {
       document.getElementById('sharedCountBadge').textContent = '0';
       if (openList) {
-        resultsEl.innerHTML = '<div style="font-size:12px; color:#a1a1aa; padding:4px;">./songs.json 파일을 찾지 못했거나 아직 추가되지 않았습니다.</div>';
+        const reason = e?.message || '불러오기 실패';
+        resultsEl.innerHTML = `<div style="font-size:12px; color:#f87171; padding:4px;">songs.json 로드 오류: ${reason} (쉼표/줄바꿈 문법 또는 GitHub Pages 경로를 확인해 주세요)</div>`;
       }
     }
   }
@@ -1071,13 +1069,22 @@
     const uniqueQueries = [...new Set(queries)].slice(0, 3);
     const merged = [];
     const seenIds = new Set();
+    let lastErr = null;
 
     const responses = await Promise.allSettled(
-      uniqueQueries.map(q => fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`).then(r => r.json()))
+      uniqueQueries.map(async q => {
+        const r = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      })
     );
 
     responses.forEach(res => {
-      if (res.status !== 'fulfilled' || !Array.isArray(res.value)) return;
+      if (res.status !== 'fulfilled') {
+        lastErr = res.reason;
+        return;
+      }
+      if (!Array.isArray(res.value)) return;
       res.value.forEach(item => {
         const key = item.id || `${item.trackName}|${item.artistName}|${Math.round(Number(item.duration) || 0)}`;
         if (seenIds.has(key)) return;
@@ -1088,6 +1095,7 @@
       });
     });
 
+    if (!merged.length && lastErr) throw lastErr;
     merged.sort((a, b) => (b.syncedLyrics ? 1 : 0) - (a.syncedLyrics ? 1 : 0));
     return merged;
   }
@@ -1133,7 +1141,7 @@
         resultsEl.appendChild(row);
       });
     } catch (e) {
-      resultsEl.innerHTML = '<div style="font-size:12px; color:#f87171; padding:4px;">검색 중 오류가 발생했습니다.</div>';
+      resultsEl.innerHTML = `<div style="font-size:12px; color:#f87171; padding:4px;">검색 오류: ${e?.message || '외부 가사 서버 응답 실패'}</div>`;
     }
   }
 
