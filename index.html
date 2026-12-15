@@ -135,6 +135,11 @@
     </div>
   </div>
 
+  <!-- 폰트 실시간 미리보기 -->
+  <div class="bar-box" id="stylePreviewBox" style="justify-content:center; min-height:42px;">
+    <span id="stylePreviewSample" style="font-size:20px; font-weight:700;">폰트 미리보기 — 가나다라마바사 ABC 123 ♪</span>
+  </div>
+
   <!-- 타이머 및 싱크 바 -->
   <div class="bar-box">
     <div class="row">
@@ -316,6 +321,15 @@
     };
   }
 
+  function updateLocalStylePreview() {
+    const st = getCurrentStyle();
+    const sample = document.getElementById('stylePreviewSample');
+    if (!sample) return;
+    sample.style.setProperty('font-family', st.fontFamily, 'important');
+    sample.style.setProperty('color', st.color, 'important');
+    sample.style.setProperty('font-size', `${Math.max(16, Math.min(32, Math.round(st.fontSize * 0.55)))}px`, 'important');
+  }
+
   function loadSavedStyle() {
     try {
       const raw = localStorage.getItem(STYLE_STORAGE_KEY);
@@ -333,7 +347,15 @@
 
   function saveAndBroadcastStyle() {
     localStorage.setItem(STYLE_STORAGE_KEY, JSON.stringify(getCurrentStyle()));
+    updateLocalStylePreview();
     broadcast();
+  }
+
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      updateLocalStylePreview();
+      broadcast();
+    });
   }
 
   async function refreshMicDevices() {
@@ -1104,6 +1126,7 @@
   });
 
   loadSavedStyle();
+  updateLocalStylePreview();
   loadSharedSongs(false);
   updateElapsedDisplay();
   initPeer();
