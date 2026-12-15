@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<title>플로팅 가사 컨트롤러 (STT/마이크/Space 시작 · 클릭 구절 이동 · 관리자 싱크)</title>
+<title>플로팅 가사 컨트롤러 (자동 넘김 + 클릭 구절 점프 · STT/마이크/Space 시작)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gaegu:wght@400;700&family=Hi+Melody&family=Jua&family=Nanum+Myeongjo:wght@400;700&family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;600;700;800&family=Sunflower:wght@500;700&display=swap" rel="stylesheet">
@@ -209,7 +209,7 @@
       <button class="time-btn" onclick="shiftOffset(-1)">-1s</button>
       <button class="time-btn" onclick="shiftOffset(1)">+1s</button>
       <label style="display:flex; align-items:center; gap:4px; cursor:pointer; font-size:12px;">
-        <input type="checkbox" id="autoTimeCheck"> 시간 자동 넘김
+        <input type="checkbox" id="autoTimeCheck" checked> 시간 자동 넘김
       </label>
     </div>
     <div>
@@ -219,7 +219,7 @@
     </div>
   </div>
 
-  <textarea id="rawLyrics" placeholder="가사를 한 줄씩 쭉 적어둔 뒤 [가사 적용]을 누르세요. 시작 후에는 원하는 구절을 마우스 클릭해서 자유롭게 넘길 수 있습니다."></textarea>
+  <textarea id="rawLyrics" placeholder="가사를 한 줄씩 쭉 적어둔 뒤 [가사 적용]을 누르세요. 자동 넘김으로 진행되며, 구절을 클릭하면 해당 구절로 점프해 이어집니다."></textarea>
 
   <div class="row">
     <button onclick="prepareLyrics()">가사 적용</button>
@@ -230,12 +230,12 @@
 
   <div class="status-box">
     <div><strong>연동:</strong> <span id="connStatus">연결 중...</span> (오버레이 <span id="peerCount">0</span>개) | <strong>모드:</strong> <span id="syncModeInfo">대기 중</span></div>
-    <div><strong>상태:</strong> <span id="autoStartInfo">가사 적용 후 음성/마이크/Space로 시작하고, 구절을 클릭해 넘기세요</span></div>
+    <div><strong>상태:</strong> <span id="autoStartInfo">가사 적용 후 음성/마이크/Space로 시작하고, 필요할 때 구절을 클릭해 점프하세요</span></div>
   </div>
 </div>
 
 <div class="panel">
-  <h3 style="margin:0;">2. 타임라인 (클릭해서 구절 넘기기 · 관리자 모드에선 Space로 시간 찍기)</h3>
+  <h3 style="margin:0;">2. 타임라인 (자동 진행 · 구절 클릭 시 점프 · 관리자 모드에선 Space로 시간 찍기)</h3>
   <div class="lyric-list" id="lyricList"></div>
 </div>
 
@@ -450,7 +450,7 @@
     } else if (!hasStartedFloating) {
       btn.textContent = '🎙 STT / 마이크 / Space 시작';
     } else {
-      btn.textContent = '● 플로팅 진행 중 (구절 클릭 이동)';
+      btn.textContent = '● 자동 진행 중 (클릭 시 점프)';
     }
   }
 
@@ -611,7 +611,7 @@
     document.getElementById('playBtn').textContent = '⏸ 정지';
     document.getElementById('autoStartInfo').textContent = isAdminMode
       ? '관리자 모드 재생 중 · 자동 넘김 없이 Space로 직접 시간을 찍으세요'
-      : '음원(MR) 재생 중 · 구절을 클릭해 넘기세요';
+      : '음원(MR) 자동 진행 중 · 틀어지면 구절을 클릭해 점프하세요';
   });
 
   mrPlayer.addEventListener('pause', () => {
@@ -670,7 +670,7 @@
     if (!isAdminMode && lyrics.length > 0) startSpeechRecognitionForStart();
     document.getElementById('autoStartInfo').textContent = isAdminMode
       ? '음원 로드 완료 · [▶ 재생] 후 Space로 시간을 찍으세요'
-      : '음원 로드 완료 · 음성/마이크/Space로 시작하고 구절을 클릭해 넘기세요';
+      : '음원 로드 완료 · 음성/마이크/Space로 시작하고 구절 클릭으로 점프할 수 있습니다';
   }
 
   function unloadLocalAudio() {
@@ -885,8 +885,8 @@
     document.getElementById('syncModeInfo').textContent = isAdminMode
       ? '관리자 싱크 찍기 (자동 넘김 OFF)'
       : hasLocalAudio
-        ? '음원(MR) + 클릭 자유 이동'
-        : 'STT/마이크/Space 시작 + 클릭 자유 이동';
+        ? '음원(MR) 자동 진행 + 클릭 점프'
+        : '시간 자동 넘김 + 클릭 점프';
   }
 
   function startTimer() {
@@ -913,12 +913,13 @@
     if (!lyrics.length || isAdminMode) return;
 
     if (hasStartedFloating && isFloatingLive) {
-      document.getElementById('autoStartInfo').textContent = `${currentIndex + 1}번 구절 송출 중 · 원하는 구절을 마우스 클릭해서 넘기세요`;
+      document.getElementById('autoStartInfo').textContent = `${currentIndex + 1}번 구절 자동 진행 중 · 틀어지면 원하는 구절을 클릭해 점프하세요`;
       return;
     }
 
     hasStartedFloating = true;
     isFloatingLive = true;
+    manualJumpHoldUntil = Date.now() + 1200;
     stopSpeechRecognition();
 
     renderList();
@@ -935,14 +936,14 @@
 
     if (hasLocalAudio) {
       if (mrPlayer.paused) mrPlayer.play();
-      document.getElementById('autoStartInfo').textContent = `${triggerLabel} · 구절을 클릭해 넘기세요`;
+      document.getElementById('autoStartInfo').textContent = `${triggerLabel} · 자동 진행 중 (클릭 점프 가능)`;
       return;
     }
 
     if (!isTimerRunning) {
       startTimer();
     }
-    document.getElementById('autoStartInfo').textContent = `${triggerLabel} · 구절을 마우스 클릭해 넘기세요`;
+    document.getElementById('autoStartInfo').textContent = `${triggerLabel} · 자동 진행 중 (클릭 점프 가능)`;
   }
 
   function togglePlayOrTimer() {
@@ -951,6 +952,7 @@
         if (!isAdminMode) {
           hasStartedFloating = true;
           isFloatingLive = true;
+          manualJumpHoldUntil = Date.now() + 1200;
           stopSpeechRecognition();
           updateManualActionButtonLabel();
           broadcast();
@@ -969,6 +971,7 @@
       if (!isAdminMode) {
         hasStartedFloating = true;
         isFloatingLive = true;
+        manualJumpHoldUntil = Date.now() + 1200;
         stopSpeechRecognition();
         updateManualActionButtonLabel();
         broadcast();
@@ -1445,7 +1448,7 @@
     }
 
     startSpeechRecognitionForStart();
-    document.getElementById('autoStartInfo').textContent = '준비 완료 · 음성/마이크/Space로 시작하고, 구절을 클릭해 넘기세요';
+    document.getElementById('autoStartInfo').textContent = '준비 완료 · 음성/마이크/Space로 시작하면 자동 진행됩니다';
   }
 
   function clearLyrics() {
@@ -1461,7 +1464,7 @@
     hasStartedFloating = false;
     isFloatingLive = false;
     document.getElementById('rawLyrics').value = '';
-    document.getElementById('autoStartInfo').textContent = '가사 적용 후 음성/마이크/Space로 시작하고, 구절을 클릭해 넘기세요';
+    document.getElementById('autoStartInfo').textContent = '가사 적용 후 음성/마이크/Space로 시작하고, 필요할 때 구절을 클릭해 점프하세요';
     renderList();
     updateElapsedDisplay();
     updateManualActionButtonLabel();
@@ -1503,17 +1506,23 @@
         hasStartedFloating = true;
         isFloatingLive = true;
         stopSpeechRecognition();
-        manualJumpHoldUntil = Date.now() + 2000;
+        manualJumpHoldUntil = Date.now() + 2500;
         currentIndex = idx;
 
-        if (!hasLocalAudio && !isTimerRunning) {
+        const targetTime = item.startSec !== null && item.startSec !== undefined ? item.startSec : 0;
+        elapsedSec = targetTime;
+        if (hasLocalAudio) {
+          mrPlayer.currentTime = Math.max(0, isLrcMode && item.baseSec !== null ? item.baseSec : targetTime);
+          if (mrPlayer.paused) mrPlayer.play();
+        } else if (!isTimerRunning) {
           startTimer();
         }
 
+        updateElapsedDisplay();
         renderList();
         updateManualActionButtonLabel();
         broadcast();
-        document.getElementById('autoStartInfo').textContent = `${idx + 1}번 구절로 이동됨 · 다음 구절을 클릭해 넘기세요`;
+        document.getElementById('autoStartInfo').textContent = `${idx + 1}번 구절로 점프 (${formatSec(targetTime)}) · 이후 자동 진행`;
       };
       listEl.appendChild(div);
     });
