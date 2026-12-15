@@ -73,7 +73,7 @@
   <!-- 관리자 모드 패널 -->
   <div class="admin-box" id="adminPanel">
     <div class="admin-title">
-      <span>🛠 싱크 제작 관리자 스튜디오 (Space 누를 때마다 00:00:00 기록)</span>
+      <span>🛠 싱크 제작 관리자 스튜디오 (보정 0s · Space로 00:00:00 기록)</span>
       <span style="font-size:11px; color:#f9a8d4;">진행: <strong id="stampProgressBadge">0 / 0</strong></span>
     </div>
     <div class="row">
@@ -269,6 +269,10 @@
 
   const mrPlayer = document.getElementById('mrAudioPlayer');
 
+  function getEffectiveDefaultOffset() {
+    return isAdminMode ? 0 : DEFAULT_OFFSET_SEC;
+  }
+
   function setAdminMode(active) {
     isAdminMode = Boolean(active);
     const panel = document.getElementById('adminPanel');
@@ -276,9 +280,16 @@
     panel.classList.toggle('active', isAdminMode);
     btn.classList.toggle('active', isAdminMode);
     btn.textContent = isAdminMode ? '🛠 관리자 모드 ON' : '🛠 관리자 모드';
+
+    if (!hasLocalAudio) {
+      syncOffsetSec = getEffectiveDefaultOffset();
+    }
+
     if (lyrics.length) {
       document.getElementById('rawLyrics').value = buildFormattedLyricsText();
-      renderList();
+      recalculateTimeline();
+    } else {
+      updateElapsedDisplay();
     }
     refreshAdminJsonPreview();
   }
@@ -472,7 +483,7 @@
     document.getElementById('audioFileInput').value = '';
     document.getElementById('unloadAudioBtn').style.display = 'none';
     document.getElementById('audioFileName').textContent = '선택된 음원 없음 (유튜브/타이머 모드)';
-    syncOffsetSec = DEFAULT_OFFSET_SEC;
+    syncOffsetSec = getEffectiveDefaultOffset();
     elapsedSec = 0;
     recalculateTimeline();
     updateElapsedDisplay();
@@ -708,7 +719,7 @@
 
     pauseTimer();
     elapsedSec = 0;
-    syncOffsetSec = DEFAULT_OFFSET_SEC;
+    syncOffsetSec = getEffectiveDefaultOffset();
     currentIndex = 0;
     hasStartedCurrentSong = false;
     waitingForSongStart = lyrics.length > 0;
@@ -840,8 +851,9 @@
       return;
     }
 
+    const defOffset = getEffectiveDefaultOffset();
     if (isLrcMode && lyrics[idx].baseSec !== null && lyrics[idx].baseSec !== undefined) {
-      syncOffsetSec = Number((elapsedSec - lyrics[idx].baseSec + DEFAULT_OFFSET_SEC).toFixed(1));
+      syncOffsetSec = Number((elapsedSec - lyrics[idx].baseSec + defOffset).toFixed(1));
     } else {
       const diff = elapsedSec - lyrics[idx].startSec;
       syncOffsetSec = Number((syncOffsetSec + diff).toFixed(1));
@@ -903,11 +915,12 @@
     waitingForSongStart = false;
 
     currentIndex = idx;
+    const defOffset = getEffectiveDefaultOffset();
     if (isLrcMode && lyrics[idx].baseSec !== null && lyrics[idx].baseSec !== undefined) {
-      syncOffsetSec = Number((elapsedSec - lyrics[idx].baseSec + DEFAULT_OFFSET_SEC).toFixed(1));
+      syncOffsetSec = Number((elapsedSec - lyrics[idx].baseSec + defOffset).toFixed(1));
     } else {
       const diff = elapsedSec - lyrics[idx].startSec;
-      syncOffsetSec = Number((syncOffsetSec + diff + DEFAULT_OFFSET_SEC).toFixed(1));
+      syncOffsetSec = Number((syncOffsetSec + diff + defOffset).toFixed(1));
     }
 
     recalculateTimeline();
@@ -1120,7 +1133,7 @@
     lyrics = parseLyricsInput(raw);
 
     elapsedSec = hasLocalAudio ? mrPlayer.currentTime : 0;
-    syncOffsetSec = hasLocalAudio ? 0 : DEFAULT_OFFSET_SEC;
+    syncOffsetSec = hasLocalAudio ? 0 : getEffectiveDefaultOffset();
     currentIndex = 0;
     hasStartedCurrentSong = false;
     waitingForSongStart = !hasLocalAudio && lyrics.length > 0 && !isAdminMode;
@@ -1142,7 +1155,7 @@
     }
 
     if (isAdminMode) {
-      document.getElementById('autoStartInfo').textContent = '관리자 모드 · [▶ 재생]을 누른 뒤 소절마다 Space를 눌러 시간을 찍으세요';
+      document.getElementById('autoStartInfo').textContent = '관리자 모드(보정 0s) · [▶ 재생] 후 소절마다 Space로 시간을 찍으세요';
       return;
     }
 
@@ -1157,7 +1170,7 @@
     lyrics = [];
     isLrcMode = false;
     elapsedSec = 0;
-    syncOffsetSec = hasLocalAudio ? 0 : DEFAULT_OFFSET_SEC;
+    syncOffsetSec = hasLocalAudio ? 0 : getEffectiveDefaultOffset();
     currentIndex = 0;
     hasStartedCurrentSong = false;
     waitingForSongStart = false;
