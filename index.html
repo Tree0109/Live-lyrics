@@ -2,10 +2,13 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<title>플로팅 가사 컨트롤러 (한 화면 통합 · 음원 MR 연동 · 간편 싱크)</title>
+<title>플로팅 가사 컨트롤러 (예쁜 웹폰트 추가 · 공용 songs.json · 음원 MR 연동)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gaegu:wght@400;700&family=Hi+Melody&family=Jua&family=Nanum+Myeongjo:wght@400;700&family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;600;700;800&family=Sunflower:wght@500;700&display=swap" rel="stylesheet">
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
-  body { font-family: 'Pretendard', 'Noto Sans KR', sans-serif; background: #141417; color: #f4f4f5; margin: 0; padding: 16px; display: flex; gap: 16px; height: 100vh; box-sizing: border-box; }
+  body { font-family: 'Noto Sans KR', sans-serif; background: #141417; color: #f4f4f5; margin: 0; padding: 16px; display: flex; gap: 16px; height: 100vh; box-sizing: border-box; }
   .panel { flex: 1; display: flex; flex-direction: column; gap: 9px; background: #1f1f24; padding: 16px; border-radius: 12px; min-width: 0; border: 1px solid #2e2e36; overflow-y: auto; }
   textarea { flex: 1; min-height: 110px; background: #141417; color: #fff; border: 1px solid #32323c; border-radius: 8px; padding: 11px; font-size: 13.5px; line-height: 1.6; resize: none; }
   .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
@@ -103,11 +106,25 @@
     <div class="row">
       <span style="font-size:12px; color:#a1a1aa;">폰트</span>
       <select id="fontSelect" onchange="saveAndBroadcastStyle()">
-        <option value="'Pretendard', 'Noto Sans KR', sans-serif">모던 고딕 (Pretendard)</option>
-        <option value="'Malgun Gothic', '맑은 고딕', sans-serif">맑은 고딕</option>
-        <option value="'GmarketSans', 'Noto Sans KR', sans-serif">굵은 제목체</option>
-        <option value="'Nanum Myeongjo', 'Batang', serif">감성 명조체</option>
-        <option value="sans-serif">시스템 기본</option>
+        <optgroup label="깔끔한 고딕·명조">
+          <option value="'Noto Sans KR', sans-serif">모던 고딕 (Noto Sans KR)</option>
+          <option value="'Nanum Myeongjo', serif">감성 명조체 (나눔명조)</option>
+        </optgroup>
+        <optgroup label="감성 손글씨">
+          <option value="'Gaegu', cursive">개구쟁이 손글씨 (Gaegu)</option>
+          <option value="'Hi Melody', cursive">하이멜로디 손글씨</option>
+          <option value="'Nanum Pen Script', cursive">나눔손글씨 펜</option>
+        </optgroup>
+        <optgroup label="귀엽고 굵은 제목체">
+          <option value="'Jua', sans-serif">둥근 주아체 (Jua)</option>
+          <option value="'Sunflower', sans-serif">해바라기체 (Sunflower)</option>
+          <option value="'Do Hyeon', sans-serif">도현체 (Do Hyeon)</option>
+          <option value="'Black Han Sans', sans-serif">굵은 블랙한산스</option>
+        </optgroup>
+        <optgroup label="로컬·시스템">
+          <option value="'Malgun Gothic', '맑은 고딕', sans-serif">맑은 고딕</option>
+          <option value="sans-serif">시스템 기본</option>
+        </optgroup>
       </select>
 
       <span style="font-size:12px; color:#a1a1aa;">크기</span>
@@ -304,7 +321,11 @@
       const raw = localStorage.getItem(STYLE_STORAGE_KEY);
       if (!raw) return;
       const st = JSON.parse(raw);
-      if (st.fontFamily) document.getElementById('fontSelect').value = st.fontFamily;
+      if (st.fontFamily) {
+        const select = document.getElementById('fontSelect');
+        const exists = [...select.options].some(o => o.value === st.fontFamily);
+        if (exists) select.value = st.fontFamily;
+      }
       if (st.fontSize) document.getElementById('fontSizeInput').value = st.fontSize;
       if (st.color) document.getElementById('fontColorInput').value = st.color;
     } catch (e) {}
