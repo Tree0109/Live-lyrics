@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<title>플로팅 가사 컨트롤러 (예쁜 웹폰트 추가 · 공용 songs.json · 음원 MR 연동)</title>
+<title>플로팅 가사 컨트롤러 (관리자 모드 · Space 싱크 스튜디오)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gaegu:wght@400;700&family=Hi+Melody&family=Jua&family=Nanum+Myeongjo:wght@400;700&family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;600;700;800&family=Sunflower:wght@500;700&display=swap" rel="stylesheet">
@@ -22,6 +22,8 @@
   button.clear-btn { background: #3f3f46; }
   button.time-btn { background: #27272e; border: 1px solid #3f3f46; }
   button.stamp-btn { background: #f59e0b; color: #111; }
+  button.admin-btn { background: #27272e; border: 1px solid #52525b; color: #e4e4e7; }
+  button.admin-btn.active { background: #ec4899; border-color: #f472b6; color: #fff; }
 
   .search-box { background: #141417; padding: 9px; border-radius: 8px; border: 1px solid #32323c; display: flex; flex-direction: column; gap: 7px; }
   .search-results { max-height: 210px; overflow-y: auto; display: none; flex-direction: column; gap: 5px; padding-right: 4px; }
@@ -41,12 +43,19 @@
   .audio-box { background: #141417; padding: 8px 11px; border-radius: 8px; border: 1px solid #32323c; display: flex; flex-direction: column; gap: 6px; }
   audio { width: 100%; height: 32px; border-radius: 6px; }
 
+  .admin-box { display: none; flex-direction: column; gap: 8px; background: #221723; border: 1px solid #831843; padding: 10px 12px; border-radius: 10px; }
+  .admin-box.active { display: flex; }
+  .admin-title { font-size: 12.5px; font-weight: 800; color: #f472b6; display: flex; justify-content: space-between; align-items: center; }
+  .admin-json-preview { background: #111115; color: #d4d4d8; border: 1px solid #3f3f46; border-radius: 8px; padding: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; max-height: 120px; overflow: auto; white-space: pre; }
+
   .status-box { background: #141417; padding: 9px 11px; border-radius: 8px; font-size: 12px; border-left: 4px solid #facc15; line-height: 1.5; }
   .lyric-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; padding-right: 4px; }
   .lyric-item { padding: 8px 11px; border-radius: 8px; background: #141417; cursor: pointer; opacity: 0.65; font-size: 13.5px; transition: 0.15s; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .lyric-item:hover { opacity: 0.95; }
   .lyric-item.active { opacity: 1; background: #facc15; color: #111; font-weight: 800; }
   .lyric-item.next { opacity: 0.9; border: 1px solid rgba(250, 204, 21, 0.55); }
+  .stamped-tag { font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 6px; border-radius: 5px; background: rgba(16, 185, 129, 0.18); color: #34d399; font-weight: 700; margin-right: 6px; }
+  .lyric-item.active .stamped-tag { background: rgba(17, 17, 17, 0.16); color: #111; }
   .est-time { font-size: 11px; font-variant-numeric: tabular-nums; opacity: 0.85; flex-shrink: 0; }
 </style>
 </head>
@@ -55,7 +64,34 @@
 <div class="panel">
   <div class="row" style="justify-content:space-between;">
     <h3 style="margin:0;">1. 가사 · 음원(MR) · 스타일</h3>
-    <span style="font-size:11px; color:#a1a1aa;">내 방 ID: <strong id="roomIdBadge" style="color:#38bdf8;">-</strong></span>
+    <div class="row">
+      <button class="admin-btn" id="adminToggleBtn" onclick="toggleAdminMode()">🛠 관리자 모드</button>
+      <span style="font-size:11px; color:#a1a1aa;">방 ID: <strong id="roomIdBadge" style="color:#38bdf8;">-</strong></span>
+    </div>
+  </div>
+
+  <!-- 관리자 모드 패널 -->
+  <div class="admin-box" id="adminPanel">
+    <div class="admin-title">
+      <span>🛠 싱크 제작 관리자 스튜디오 (Space 누를 때마다 시간 기록)</span>
+      <span style="font-size:11px; color:#f9a8d4;">진행: <strong id="stampProgressBadge">0 / 0</strong></span>
+    </div>
+    <div class="row">
+      <input type="text" id="adminSongTitle" placeholder="곡 제목 (songs.json용)" style="flex:1; min-width:120px;" oninput="refreshAdminJsonPreview()">
+      <input type="text" id="adminSongArtist" placeholder="가수 (songs.json용)" style="flex:1; min-width:110px;" oninput="refreshAdminJsonPreview()">
+      <select id="adminTimeFormat" onchange="refreshAdminJsonPreview()">
+        <option value="lrc">[MM:SS.ms] LRC 표준</option>
+        <option value="colon00">[00:00:00] 00형식</option>
+        <option value="plain00">00:00:00 (괄호 없음)</option>
+      </select>
+    </div>
+    <div class="row">
+      <button class="stamp-btn" onclick="stampCurrentLineNow()">⏱ 지금 시간 찍기 (Space)</button>
+      <button class="time-btn" onclick="undoLastStamp()">↩ 방금 찍은 시간 취소</button>
+      <button class="clear-btn" onclick="clearAllStamps()">초기화(시간 제거)</button>
+      <button class="copy" onclick="copySongsJsonSnippet()">📋 songs.json 항목 복사</button>
+    </div>
+    <div class="admin-json-preview" id="adminJsonPreview">[]</div>
   </div>
 
   <!-- 검색 & GitHub 공용 songs.json 목록 -->
@@ -158,7 +194,7 @@
     </div>
   </div>
 
-  <textarea id="rawLyrics" placeholder="[00:15.20] 형태의 싱크 가사나 일반 가사를 붙여넣으세요."></textarea>
+  <textarea id="rawLyrics" placeholder="가사를 한 줄씩 쭉 적어둔 뒤 [가사 적용]을 누르고, 재생하면서 Space 키로 각 줄 시간을 찍으세요."></textarea>
 
   <div class="row">
     <button onclick="prepareLyrics()">가사 적용</button>
@@ -209,6 +245,8 @@
   let isLrcMode = false;
   let currentIndex = 0;
   let sharedSongsCache = [];
+  let isAdminMode = false;
+  let stampHistory = [];
 
   let hasLocalAudio = false;
   let localAudioUrl = null;
@@ -231,10 +269,119 @@
 
   const mrPlayer = document.getElementById('mrAudioPlayer');
 
+  function setAdminMode(active) {
+    isAdminMode = Boolean(active);
+    const panel = document.getElementById('adminPanel');
+    const btn = document.getElementById('adminToggleBtn');
+    panel.classList.toggle('active', isAdminMode);
+    btn.classList.toggle('active', isAdminMode);
+    btn.textContent = isAdminMode ? '🛠 관리자 모드 ON' : '🛠 관리자 모드';
+    refreshAdminJsonPreview();
+  }
+
+  function toggleAdminMode() {
+    setAdminMode(!isAdminMode);
+  }
+
+  function initAdminFromUrl() {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('admin') === '1' || params.get('mode') === 'admin') {
+      setAdminMode(true);
+    }
+  }
+
+  function formatStampByStyle(sec, styleMode = 'lrc') {
+    const s = Math.max(0, Number(sec) || 0);
+    const m = Math.floor(s / 60);
+    const rem = (s % 60).toFixed(2).padStart(5, '0');
+    const mm = String(m).padStart(2, '0');
+    const ss = String(Math.floor(s % 60)).padStart(2, '0');
+    const cs = String(Math.floor((s - Math.floor(s)) * 100)).padStart(2, '0');
+
+    if (styleMode === 'colon00') return `[${mm}:${ss}:${cs}]`;
+    if (styleMode === 'plain00') return `${mm}:${ss}:${cs}`;
+    return `[${mm}:${rem}]`;
+  }
+
+  function buildFormattedLyricsText() {
+    const fmtMode = document.getElementById('adminTimeFormat')?.value || 'lrc';
+    return lyrics
+      .map(item => {
+        if (item.baseSec !== null && item.baseSec !== undefined) {
+          return `${formatStampByStyle(item.baseSec, fmtMode)} ${item.text}`;
+        }
+        return item.text;
+      })
+      .join('\n');
+  }
+
+  function buildSongsJsonSnippet() {
+    const title = (document.getElementById('adminSongTitle')?.value || '').trim() || '곡 제목';
+    const artist = (document.getElementById('adminSongArtist')?.value || '').trim() || '가수 이름';
+    const duration = Math.max(1, Math.round(Number(document.getElementById('durationSec').value) || 210));
+    const formattedText = lyrics.length ? buildFormattedLyricsText() : document.getElementById('rawLyrics').value.trim();
+
+    const obj = {
+      title,
+      artist,
+      duration,
+      lyrics: formattedText
+    };
+    return JSON.stringify(obj, null, 2);
+  }
+
+  function refreshAdminJsonPreview() {
+    const stampedCount = lyrics.filter(item => item.baseSec !== null && item.baseSec !== undefined).length;
+    const badge = document.getElementById('stampProgressBadge');
+    if (badge) badge.textContent = `${stampedCount} / ${lyrics.length}`;
+
+    const preview = document.getElementById('adminJsonPreview');
+    if (preview && isAdminMode) {
+      preview.textContent = buildSongsJsonSnippet();
+    }
+  }
+
+  function undoLastStamp() {
+    if (!stampHistory.length) return;
+    const last = stampHistory.pop();
+    if (lyrics[last.index]) {
+      lyrics[last.index].baseSec = last.prevBaseSec;
+      currentIndex = last.index;
+    }
+    document.getElementById('rawLyrics').value = buildFormattedLyricsText();
+    recalculateTimeline();
+    broadcast();
+    refreshAdminJsonPreview();
+    document.getElementById('autoStartInfo').textContent = `${last.index + 1}번 줄 시간 찍기 취소됨`;
+  }
+
+  function clearAllStamps() {
+    if (!lyrics.length) return;
+    stampHistory = [];
+    lyrics.forEach(item => {
+      item.baseSec = null;
+    });
+    isLrcMode = false;
+    currentIndex = 0;
+    document.getElementById('rawLyrics').value = lyrics.map(item => item.text).join('\n');
+    recalculateTimeline();
+    broadcast();
+    refreshAdminJsonPreview();
+    document.getElementById('autoStartInfo').textContent = '모든 시간 태그 제거 완료 · 다시 Space로 찍을 수 있습니다';
+  }
+
+  function copySongsJsonSnippet() {
+    const snippet = buildSongsJsonSnippet();
+    navigator.clipboard.writeText(snippet).then(() => {
+      alert('songs.json에 넣을 곡 항목이 복사되었습니다!\n\n' + snippet);
+    });
+  }
+
   mrPlayer.addEventListener('loadedmetadata', () => {
     if (mrPlayer.duration && isFinite(mrPlayer.duration)) {
       document.getElementById('durationSec').value = Math.round(mrPlayer.duration);
       recalculateTimeline();
+      refreshAdminJsonPreview();
     }
   });
 
@@ -246,7 +393,7 @@
     syncOffsetSec = 0;
     recalculateTimeline();
     document.getElementById('playBtn').textContent = '⏸ 정지';
-    document.getElementById('autoStartInfo').textContent = '음원(MR) 재생 연동 중 · 시크바 이동 시 가사 자동 추적';
+    document.getElementById('autoStartInfo').textContent = '음원(MR) 재생 연동 중 · Space로 소절 시간 기록 가능';
   });
 
   mrPlayer.addEventListener('pause', () => {
@@ -286,13 +433,19 @@
     document.getElementById('unloadAudioBtn').style.display = 'inline-block';
     document.getElementById('audioFileName').textContent = file.name;
 
+    const titleInput = document.getElementById('adminSongTitle');
+    if (titleInput && !titleInput.value.trim()) {
+      titleInput.value = file.name.replace(/\.[^/.]+$/, '');
+    }
+
     syncOffsetSec = 0;
     elapsedSec = 0;
     currentIndex = 0;
     recalculateTimeline();
     updateElapsedDisplay();
+    refreshAdminJsonPreview();
     broadcast();
-    document.getElementById('autoStartInfo').textContent = '음원 로드 완료 · 플레이어 재생 시 가사가 정확히 따라갑니다';
+    document.getElementById('autoStartInfo').textContent = '음원 로드 완료 · 재생하면서 Space로 시간을 찍어보세요';
   }
 
   function unloadLocalAudio() {
@@ -475,20 +628,13 @@
     return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
   }
 
-  function formatLrcTag(sec) {
-    const s = Math.max(0, sec);
-    const m = Math.floor(s / 60);
-    const rem = (s % 60).toFixed(2).padStart(5, '0');
-    return `[${String(m).padStart(2, '0')}:${rem}]`;
-  }
-
   function updateElapsedDisplay() {
     document.getElementById('elapsedDisplay').textContent = formatSec(elapsedSec);
     document.getElementById('offsetDisplay').textContent = (syncOffsetSec >= 0 ? '+' : '') + syncOffsetSec;
     document.getElementById('syncModeInfo').textContent = hasLocalAudio
       ? '음원(MR) 시간 직결'
       : isLrcMode
-        ? '원곡 LRC 싱크(간주 포함)'
+        ? '싱크 가사(간주 포함)'
         : '글자 수 자동 계산';
   }
 
@@ -531,7 +677,7 @@
         syncToLineAtNow(currentIndex, false);
       }
       startTimer();
-      document.getElementById('autoStartInfo').textContent = '재생 중 · 시간 자동 진행 중';
+      document.getElementById('autoStartInfo').textContent = '재생 중 · Space 키로 현재 줄 시간 기록 가능';
     }
   }
 
@@ -557,7 +703,7 @@
     recalculateTimeline();
     updateElapsedDisplay();
     broadcast();
-    if (waitingForSongStart) {
+    if (waitingForSongStart && !isAdminMode) {
       startSttForAutoStart();
       document.getElementById('autoStartInfo').textContent = '음성 인식 대기 중 (부르면 자동 출발)';
     }
@@ -570,33 +716,54 @@
     syncIndexToCurrentTime(elapsedSec);
   }
 
+  // [MM:SS.ms], [MM:SS:cs], MM:SS:cs 등 다양한 타임스탬프 형식 파싱 지원
   function parseLyricsInput(rawText) {
     const lines = rawText.split('\n').map(l => l.trim()).filter(Boolean);
-    const lrcRegex = /^\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\](.*)$/;
+    const bracketedRegex = /^\[(\d{1,2}):(\d{2})[:.](\d{1,3})\](.*)$/;
+    const plainColonRegex = /^(\d{1,2}):(\d{2}):(\d{2})\s+(.*)$/;
     const parsed = [];
-    let lrcCount = 0;
+    let stampedCount = 0;
 
     lines.forEach(line => {
-      const m = line.match(lrcRegex);
+      let m = line.match(bracketedRegex);
       if (m) {
         const min = parseInt(m[1], 10);
         const sec = parseInt(m[2], 10);
-        const msStr = (m[3] || '0').padEnd(3, '0').slice(0, 3);
-        const ms = parseInt(msStr, 10) / 1000;
+        const subStr = m[3];
+        const subSec = subStr.length === 3
+          ? parseInt(subStr, 10) / 1000
+          : parseInt(subStr.padEnd(2, '0'), 10) / 100;
         const text = m[4].trim();
         if (text) {
-          parsed.push({ text, baseSec: min * 60 + sec + ms, startSec: 0 });
-          lrcCount++;
+          parsed.push({ text, baseSec: Number((min * 60 + sec + subSec).toFixed(2)), startSec: 0 });
+          stampedCount++;
         }
-      } else {
-        const cleaned = line.replace(/\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]/g, '').trim();
-        if (cleaned) {
-          parsed.push({ text: cleaned, baseSec: null, startSec: 0 });
+        return;
+      }
+
+      m = line.match(plainColonRegex);
+      if (m) {
+        const min = parseInt(m[1], 10);
+        const sec = parseInt(m[2], 10);
+        const cs = parseInt(m[3], 10) / 100;
+        const text = m[4].trim();
+        if (text) {
+          parsed.push({ text, baseSec: Number((min * 60 + sec + cs).toFixed(2)), startSec: 0 });
+          stampedCount++;
         }
+        return;
+      }
+
+      const cleaned = line
+        .replace(/^\[\d{1,2}:\d{2}[:.]\d{1,3}\]\s*/g, '')
+        .replace(/^\d{1,2}:\d{2}:\d{2}\s+/g, '')
+        .trim();
+      if (cleaned) {
+        parsed.push({ text: cleaned, baseSec: null, startSec: 0 });
       }
     });
 
-    isLrcMode = lrcCount >= Math.max(2, Math.floor(parsed.length * 0.5));
+    isLrcMode = stampedCount >= Math.max(1, Math.floor(parsed.length * 0.5));
     return parsed;
   }
 
@@ -606,7 +773,7 @@
     if (isLrcMode) {
       let lastValid = 0;
       lyrics.forEach(item => {
-        if (item.baseSec !== null) lastValid = item.baseSec;
+        if (item.baseSec !== null && item.baseSec !== undefined) lastValid = item.baseSec;
         item.startSec = Math.max(0, lastValid + syncOffsetSec);
       });
     } else {
@@ -625,10 +792,15 @@
 
     renderList();
     updateElapsedDisplay();
+    refreshAdminJsonPreview();
   }
 
   function syncIndexToCurrentTime(nowSec) {
     if (!lyrics.length) return;
+    // 관리자가 Space로 순차 찍기 중일 때는 현재 찍는 줄을 임의로 앞지르지 않게 보호
+    if (isAdminMode && isLrcMode && lyrics.some(l => l.baseSec === null || l.baseSec === undefined)) {
+      return;
+    }
     if (!document.getElementById('autoTimeCheck').checked && !hasLocalAudio) return;
 
     let nextIdx = 0;
@@ -649,15 +821,16 @@
     currentIndex = idx;
 
     if (hasLocalAudio) {
-      if (isLrcMode && lyrics[idx].baseSec !== null) {
+      if (!isAdminMode && isLrcMode && lyrics[idx].baseSec !== null && lyrics[idx].baseSec !== undefined) {
         mrPlayer.currentTime = Math.max(0, lyrics[idx].baseSec);
       }
       renderList();
       broadcast();
+      refreshAdminJsonPreview();
       return;
     }
 
-    if (isLrcMode && lyrics[idx].baseSec !== null) {
+    if (isLrcMode && lyrics[idx].baseSec !== null && lyrics[idx].baseSec !== undefined) {
       syncOffsetSec = Number((elapsedSec - lyrics[idx].baseSec + DEFAULT_OFFSET_SEC).toFixed(1));
     } else {
       const diff = elapsedSec - lyrics[idx].startSec;
@@ -687,14 +860,19 @@
       startTimer();
     }
 
-    lyrics[currentIndex].baseSec = Number(nowSec.toFixed(2));
-    lyrics[currentIndex].startSec = lyrics[currentIndex].baseSec;
+    const targetIdx = currentIndex;
+    stampHistory.push({
+      index: targetIdx,
+      prevBaseSec: lyrics[targetIdx].baseSec ?? null
+    });
+
+    const stampedVal = Number(nowSec.toFixed(2));
+    lyrics[targetIdx].baseSec = stampedVal;
+    lyrics[targetIdx].startSec = stampedVal;
     isLrcMode = true;
     syncOffsetSec = 0;
 
-    document.getElementById('rawLyrics').value = lyrics
-      .map(item => item.baseSec !== null ? `${formatLrcTag(item.baseSec)} ${item.text}` : item.text)
-      .join('\n');
+    document.getElementById('rawLyrics').value = buildFormattedLyricsText();
 
     broadcast();
     if (currentIndex + 1 < lyrics.length) {
@@ -702,16 +880,20 @@
     }
     renderList();
     updateElapsedDisplay();
-    document.getElementById('autoStartInfo').textContent = `싱크 찍기 완료 (${formatSec(nowSec)}) · 다음 소절 대기`;
+    refreshAdminJsonPreview();
+
+    const fmtMode = document.getElementById('adminTimeFormat')?.value || 'lrc';
+    const stampLabel = formatStampByStyle(stampedVal, fmtMode);
+    document.getElementById('autoStartInfo').textContent = `${targetIdx + 1}번 줄 기록 ${stampLabel} → 다음 ${currentIndex + 1}번 줄 대기`;
   }
 
   function triggerSpokenStartAtLine(idx) {
-    if (hasStartedCurrentSong || hasLocalAudio || !lyrics.length) return;
+    if (hasStartedCurrentSong || hasLocalAudio || !lyrics.length || isAdminMode) return;
     hasStartedCurrentSong = true;
     waitingForSongStart = false;
 
     currentIndex = idx;
-    if (isLrcMode && lyrics[idx].baseSec !== null) {
+    if (isLrcMode && lyrics[idx].baseSec !== null && lyrics[idx].baseSec !== undefined) {
       syncOffsetSec = Number((elapsedSec - lyrics[idx].baseSec + DEFAULT_OFFSET_SEC).toFixed(1));
     } else {
       const diff = elapsedSec - lyrics[idx].startSec;
@@ -818,6 +1000,10 @@
         row.onclick = () => {
           document.getElementById('durationSec').value = dur;
           document.getElementById('rawLyrics').value = String(item.lyrics).trim();
+          const tEl = document.getElementById('adminSongTitle');
+          const aEl = document.getElementById('adminSongArtist');
+          if (tEl) tEl.value = item.title || '';
+          if (aEl) aEl.value = item.artist || '';
           resultsEl.style.display = 'none';
           prepareLyrics();
         };
@@ -897,6 +1083,10 @@
         row.onclick = () => {
           document.getElementById('durationSec').value = dur;
           document.getElementById('rawLyrics').value = bestText.trim();
+          const tEl = document.getElementById('adminSongTitle');
+          const aEl = document.getElementById('adminSongArtist');
+          if (tEl) tEl.value = item.trackName || '';
+          if (aEl) aEl.value = item.artistName || '';
           resultsEl.style.display = 'none';
           prepareLyrics();
         };
@@ -910,6 +1100,7 @@
   async function prepareLyrics() {
     pauseTimer();
     stopStt();
+    stampHistory = [];
 
     const raw = document.getElementById('rawLyrics').value;
     lyrics = parseLyricsInput(raw);
@@ -918,11 +1109,12 @@
     syncOffsetSec = hasLocalAudio ? 0 : DEFAULT_OFFSET_SEC;
     currentIndex = 0;
     hasStartedCurrentSong = false;
-    waitingForSongStart = !hasLocalAudio && lyrics.length > 0;
+    waitingForSongStart = !hasLocalAudio && lyrics.length > 0 && !isAdminMode;
     document.getElementById('recognizedText').textContent = '-';
 
     recalculateTimeline();
     updateElapsedDisplay();
+    refreshAdminJsonPreview();
     broadcast();
 
     if (!lyrics.length) {
@@ -931,7 +1123,12 @@
     }
 
     if (hasLocalAudio) {
-      document.getElementById('autoStartInfo').textContent = '음원(MR) 연동 준비 완료 · 플레이어 재생 시 자동 진행';
+      document.getElementById('autoStartInfo').textContent = '음원(MR) 준비 완료 · 재생하면서 Space로 소절 시간을 찍으세요';
+      return;
+    }
+
+    if (isAdminMode) {
+      document.getElementById('autoStartInfo').textContent = '관리자 모드 · [▶ 재생]을 누른 뒤 소절마다 Space를 눌러 시간을 찍으세요';
       return;
     }
 
@@ -942,6 +1139,7 @@
   function clearLyrics() {
     pauseTimer();
     stopStt();
+    stampHistory = [];
     lyrics = [];
     isLrcMode = false;
     elapsedSec = 0;
@@ -954,20 +1152,36 @@
     document.getElementById('autoStartInfo').textContent = '곡을 선택하거나 음원을 열면 준비됩니다';
     renderList();
     updateElapsedDisplay();
+    refreshAdminJsonPreview();
     broadcast();
   }
 
   function renderList() {
     const listEl = document.getElementById('lyricList');
     listEl.innerHTML = '';
+    const fmtMode = document.getElementById('adminTimeFormat')?.value || 'lrc';
+
     lyrics.forEach((item, idx) => {
       const div = document.createElement('div');
       div.className = 'lyric-item' + (idx === currentIndex ? ' active' : idx === currentIndex + 1 ? ' next' : '');
+      const hasStamp = item.baseSec !== null && item.baseSec !== undefined;
+      const stampBadge = hasStamp
+        ? `<span class="stamped-tag">${formatStampByStyle(item.baseSec, fmtMode)}</span>`
+        : '';
+
       div.innerHTML = `
-        <span>${idx + 1}. ${item.text}</span>
+        <span>${idx + 1}. ${stampBadge}${item.text}</span>
         <span class="est-time">${formatSec(item.startSec)}</span>
       `;
       div.onclick = () => {
+        if (isAdminMode) {
+          currentIndex = idx;
+          renderList();
+          refreshAdminJsonPreview();
+          broadcast();
+          document.getElementById('autoStartInfo').textContent = `${idx + 1}번 줄 선택됨 · Space를 누르면 현재 시각(${formatSec(hasLocalAudio ? mrPlayer.currentTime : elapsedSec)})으로 기록됩니다`;
+          return;
+        }
         waitingForSongStart = false;
         hasStartedCurrentSong = true;
         stopStt();
@@ -1020,7 +1234,7 @@
   }
 
   function checkSpokenStart(spoken) {
-    if (!waitingForSongStart || hasStartedCurrentSong || hasLocalAudio || !lyrics.length) return;
+    if (!waitingForSongStart || hasStartedCurrentSong || hasLocalAudio || !lyrics.length || isAdminMode) return;
     const spokenJamo = decomposeHangul(spoken);
     if (spokenJamo.length < 2) return;
 
@@ -1051,7 +1265,7 @@
   }
 
   function startSttForAutoStart() {
-    if (hasLocalAudio) return;
+    if (hasLocalAudio || isAdminMode) return;
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
       document.getElementById('autoStartInfo').textContent = '이 브라우저는 음성인식 미지원 · ▶ 재생 또는 줄 클릭으로 시작';
@@ -1087,7 +1301,7 @@
     };
 
     recognition.onend = () => {
-      if (isSttRunning && waitingForSongStart && !hasStartedCurrentSong && !hasLocalAudio) {
+      if (isSttRunning && waitingForSongStart && !hasStartedCurrentSong && !hasLocalAudio && !isAdminMode) {
         try { recognition.start(); } catch (e) {}
       }
     };
@@ -1100,7 +1314,7 @@
   }
 
   function changeLang() {
-    if (waitingForSongStart && !hasStartedCurrentSong && !hasLocalAudio) {
+    if (waitingForSongStart && !hasStartedCurrentSong && !hasLocalAudio && !isAdminMode) {
       startSttForAutoStart();
     }
   }
@@ -1112,12 +1326,26 @@
       stampCurrentLineNow();
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
+      if (isAdminMode) {
+        currentIndex = Math.min(lyrics.length - 1, currentIndex + 1);
+        renderList();
+        refreshAdminJsonPreview();
+        broadcast();
+        return;
+      }
       waitingForSongStart = false;
       hasStartedCurrentSong = true;
       stopStt();
       syncToLineAtNow(Math.min(lyrics.length - 1, currentIndex + 1), true);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
+      if (isAdminMode) {
+        currentIndex = Math.max(0, currentIndex - 1);
+        renderList();
+        refreshAdminJsonPreview();
+        broadcast();
+        return;
+      }
       waitingForSongStart = false;
       hasStartedCurrentSong = true;
       stopStt();
@@ -1127,8 +1355,10 @@
 
   loadSavedStyle();
   updateLocalStylePreview();
+  initAdminFromUrl();
   loadSharedSongs(false);
   updateElapsedDisplay();
+  refreshAdminJsonPreview();
   initPeer();
   refreshMicDevices();
 </script>
