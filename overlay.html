@@ -74,19 +74,27 @@
 
     const currentEl = document.getElementById('currentLine');
     const nextEl = document.getElementById('nextLine');
+    let lastStyle = null;
 
     function applyStyle(style) {
       if (!style) return;
+      lastStyle = style;
       const family = style.fontFamily || "'Noto Sans KR', sans-serif";
       const size = Number(style.fontSize) || 40;
       const color = style.color || '#ffffff';
 
-      currentEl.style.fontFamily = family;
-      currentEl.style.fontSize = `${size}px`;
-      currentEl.style.color = color;
+      currentEl.style.setProperty('font-family', family, 'important');
+      currentEl.style.setProperty('font-size', `${size}px`, 'important');
+      currentEl.style.setProperty('color', color, 'important');
 
-      nextEl.style.fontFamily = family;
-      nextEl.style.fontSize = `${Math.max(16, Math.round(size * 0.64))}px`;
+      nextEl.style.setProperty('font-family', family, 'important');
+      nextEl.style.setProperty('font-size', `${Math.max(16, Math.round(size * 0.64))}px`, 'important');
+    }
+
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        if (lastStyle) applyStyle(lastStyle);
+      });
     }
 
     function connectToController() {
@@ -97,9 +105,9 @@
 
         conn.on('data', (data) => {
           if (!data) return;
-          currentEl.textContent = data.current || '';
-          nextEl.textContent = data.next || '';
-          applyStyle(data.style);
+          if (typeof data.current === 'string') currentEl.textContent = data.current;
+          if (typeof data.next === 'string') nextEl.textContent = data.next;
+          if (data.style) applyStyle(data.style);
         });
 
         conn.on('close', () => {
