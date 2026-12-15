@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<title>플로팅 가사 컨트롤러 (관리자 모드 · Space 싱크 스튜디오)</title>
+<title>플로팅 가사 컨트롤러 (관리자 모드 · Space 00:00:00 싱크 기록)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gaegu:wght@400;700&family=Hi+Melody&family=Jua&family=Nanum+Myeongjo:wght@400;700&family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;600;700;800&family=Sunflower:wght@500;700&display=swap" rel="stylesheet">
@@ -10,7 +10,7 @@
 <style>
   body { font-family: 'Noto Sans KR', sans-serif; background: #141417; color: #f4f4f5; margin: 0; padding: 16px; display: flex; gap: 16px; height: 100vh; box-sizing: border-box; }
   .panel { flex: 1; display: flex; flex-direction: column; gap: 9px; background: #1f1f24; padding: 16px; border-radius: 12px; min-width: 0; border: 1px solid #2e2e36; overflow-y: auto; }
-  textarea { flex: 1; min-height: 110px; background: #141417; color: #fff; border: 1px solid #32323c; border-radius: 8px; padding: 11px; font-size: 13.5px; line-height: 1.6; resize: none; }
+  textarea { flex: 1; min-height: 120px; background: #141417; color: #fff; border: 1px solid #32323c; border-radius: 8px; padding: 11px; font-size: 13.5px; line-height: 1.65; resize: none; font-family: ui-monospace, SFMono-Regular, Menlo, 'Noto Sans KR', monospace; }
   .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   input, select { background: #141417; color: #fff; border: 1px solid #32323c; padding: 6px 9px; border-radius: 8px; font-size: 13px; }
   input[type="color"] { padding: 2px 4px; width: 40px; height: 30px; cursor: pointer; }
@@ -73,16 +73,16 @@
   <!-- 관리자 모드 패널 -->
   <div class="admin-box" id="adminPanel">
     <div class="admin-title">
-      <span>🛠 싱크 제작 관리자 스튜디오 (Space 누를 때마다 시간 기록)</span>
+      <span>🛠 싱크 제작 관리자 스튜디오 (Space 누를 때마다 00:00:00 기록)</span>
       <span style="font-size:11px; color:#f9a8d4;">진행: <strong id="stampProgressBadge">0 / 0</strong></span>
     </div>
     <div class="row">
       <input type="text" id="adminSongTitle" placeholder="곡 제목 (songs.json용)" style="flex:1; min-width:120px;" oninput="refreshAdminJsonPreview()">
       <input type="text" id="adminSongArtist" placeholder="가수 (songs.json용)" style="flex:1; min-width:110px;" oninput="refreshAdminJsonPreview()">
-      <select id="adminTimeFormat" onchange="refreshAdminJsonPreview()">
+      <select id="adminTimeFormat" onchange="onAdminFormatChange()">
+        <option value="colon00" selected>00:00:00 (00형식)</option>
+        <option value="bracket00">[00:00:00] 괄호 00형식</option>
         <option value="lrc">[MM:SS.ms] LRC 표준</option>
-        <option value="colon00">[00:00:00] 00형식</option>
-        <option value="plain00">00:00:00 (괄호 없음)</option>
       </select>
     </div>
     <div class="row">
@@ -276,6 +276,10 @@
     panel.classList.toggle('active', isAdminMode);
     btn.classList.toggle('active', isAdminMode);
     btn.textContent = isAdminMode ? '🛠 관리자 모드 ON' : '🛠 관리자 모드';
+    if (lyrics.length) {
+      document.getElementById('rawLyrics').value = buildFormattedLyricsText();
+      renderList();
+    }
     refreshAdminJsonPreview();
   }
 
@@ -290,7 +294,7 @@
     }
   }
 
-  function formatStampByStyle(sec, styleMode = 'lrc') {
+  function formatStampByStyle(sec, styleMode = 'colon00') {
     const s = Math.max(0, Number(sec) || 0);
     const m = Math.floor(s / 60);
     const rem = (s % 60).toFixed(2).padStart(5, '0');
@@ -298,13 +302,13 @@
     const ss = String(Math.floor(s % 60)).padStart(2, '0');
     const cs = String(Math.floor((s - Math.floor(s)) * 100)).padStart(2, '0');
 
-    if (styleMode === 'colon00') return `[${mm}:${ss}:${cs}]`;
-    if (styleMode === 'plain00') return `${mm}:${ss}:${cs}`;
-    return `[${mm}:${rem}]`;
+    if (styleMode === 'bracket00') return `[${mm}:${ss}:${cs}]`;
+    if (styleMode === 'lrc') return `[${mm}:${rem}]`;
+    return `${mm}:${ss}:${cs}`;
   }
 
   function buildFormattedLyricsText() {
-    const fmtMode = document.getElementById('adminTimeFormat')?.value || 'lrc';
+    const fmtMode = document.getElementById('adminTimeFormat')?.value || 'colon00';
     return lyrics
       .map(item => {
         if (item.baseSec !== null && item.baseSec !== undefined) {
@@ -313,6 +317,14 @@
         return item.text;
       })
       .join('\n');
+  }
+
+  function onAdminFormatChange() {
+    if (lyrics.length) {
+      document.getElementById('rawLyrics').value = buildFormattedLyricsText();
+      renderList();
+    }
+    refreshAdminJsonPreview();
   }
 
   function buildSongsJsonSnippet() {
@@ -716,7 +728,6 @@
     syncIndexToCurrentTime(elapsedSec);
   }
 
-  // [MM:SS.ms], [MM:SS:cs], MM:SS:cs 등 다양한 타임스탬프 형식 파싱 지원
   function parseLyricsInput(rawText) {
     const lines = rawText.split('\n').map(l => l.trim()).filter(Boolean);
     const bracketedRegex = /^\[(\d{1,2}):(\d{2})[:.](\d{1,3})\](.*)$/;
@@ -797,7 +808,6 @@
 
   function syncIndexToCurrentTime(nowSec) {
     if (!lyrics.length) return;
-    // 관리자가 Space로 순차 찍기 중일 때는 현재 찍는 줄을 임의로 앞지르지 않게 보호
     if (isAdminMode && isLrcMode && lyrics.some(l => l.baseSec === null || l.baseSec === undefined)) {
       return;
     }
@@ -882,7 +892,7 @@
     updateElapsedDisplay();
     refreshAdminJsonPreview();
 
-    const fmtMode = document.getElementById('adminTimeFormat')?.value || 'lrc';
+    const fmtMode = document.getElementById('adminTimeFormat')?.value || 'colon00';
     const stampLabel = formatStampByStyle(stampedVal, fmtMode);
     document.getElementById('autoStartInfo').textContent = `${targetIdx + 1}번 줄 기록 ${stampLabel} → 다음 ${currentIndex + 1}번 줄 대기`;
   }
@@ -1098,6 +1108,10 @@
   }
 
   async function prepareLyrics() {
+    if (document.activeElement && typeof document.activeElement.blur === 'function') {
+      document.activeElement.blur();
+    }
+
     pauseTimer();
     stopStt();
     stampHistory = [];
@@ -1159,7 +1173,7 @@
   function renderList() {
     const listEl = document.getElementById('lyricList');
     listEl.innerHTML = '';
-    const fmtMode = document.getElementById('adminTimeFormat')?.value || 'lrc';
+    const fmtMode = document.getElementById('adminTimeFormat')?.value || 'colon00';
 
     lyrics.forEach((item, idx) => {
       const div = document.createElement('div');
