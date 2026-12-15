@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <title>플로팅 가사 오버레이</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gaegu:wght@400;700&family=Hi+Melody&family=Jua&family=Nanum+Myeongjo:wght@400;700&family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;600;700;800&family=Sunflower:wght@500;700&display=swap" rel="stylesheet">
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
   html, body {
@@ -28,7 +31,7 @@
     user-select: none;
   }
   .current-line {
-    font-family: 'Pretendard', 'Noto Sans KR', sans-serif;
+    font-family: 'Noto Sans KR', sans-serif;
     font-size: 40px;
     font-weight: 800;
     color: #ffffff;
@@ -44,7 +47,7 @@
     transition: opacity 0.18s ease, transform 0.18s ease;
   }
   .next-line {
-    font-family: 'Pretendard', 'Noto Sans KR', sans-serif;
+    font-family: 'Noto Sans KR', sans-serif;
     font-size: 25px;
     font-weight: 600;
     color: rgba(255, 255, 255, 0.68);
@@ -74,7 +77,7 @@
 
     function applyStyle(style) {
       if (!style) return;
-      const family = style.fontFamily || "'Pretendard', 'Noto Sans KR', sans-serif";
+      const family = style.fontFamily || "'Noto Sans KR', sans-serif";
       const size = Number(style.fontSize) || 40;
       const color = style.color || '#ffffff';
 
