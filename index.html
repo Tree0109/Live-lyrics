@@ -243,6 +243,7 @@
   let isAdminMode = false;
   let stampHistory = [];
 
+  // 일반 모드에서 Space로 플로팅 시작 여부
   let hasStartedFloating = false;
   let isFloatingLive = false;
 
@@ -280,8 +281,11 @@
   function onManualActionButton() {
     if (isAdminMode) {
       stampCurrentLineNow();
-    } else {
+    } else if (!hasStartedFloating) {
       startFloatingWithSpace();
+    } else {
+      // 이미 시작된 상태에서는 클릭으로 구절을 넘기도록 안내
+      document.getElementById('autoStartInfo').textContent = '이미 시작되었습니다 · 오른쪽 타임라인에서 다음 구절을 클릭해 넘기세요';
     }
   }
 
@@ -695,32 +699,31 @@
     document.getElementById('playBtn').textContent = '▶ 재생';
   }
 
-  // 일반 모드에서 Space를 눌렀을 때: 싱크/위치를 다시 맞추지 않고 플로팅만 시작/유지
+  // 일반 모드에서 Space를 눌렀을 때 플로팅 시작
   function startFloatingWithSpace() {
-    if (!lyrics.length || isAdminMode) return;
-
-    if (hasStartedFloating && isFloatingLive) {
-      document.getElementById('autoStartInfo').textContent = `${currentIndex + 1}번 구절 송출 중 · 구절을 마우스 클릭해서 넘기세요`;
+    if (!lyrics.length) return;
+    if (hasStartedFloating) {
+      document.getElementById('autoStartInfo').textContent = '플로팅 진행 중 · 구절을 마우스 클릭해서 다음 구절로 넘기세요';
       return;
     }
 
     hasStartedFloating = true;
     isFloatingLive = true;
-
+    currentIndex = 0;
     renderList();
     broadcast();
     updateManualActionButtonLabel();
 
     if (hasLocalAudio) {
       if (mrPlayer.paused) mrPlayer.play();
-      document.getElementById('autoStartInfo').textContent = `Space로 플로팅 시작됨 (${currentIndex + 1}번 구절) · 구절을 클릭해 넘기세요`;
+      document.getElementById('autoStartInfo').textContent = 'Space로 플로팅 시작됨 · 구절을 클릭해서 넘기세요';
       return;
     }
 
     if (!isTimerRunning) {
       startTimer();
     }
-    document.getElementById('autoStartInfo').textContent = `Space로 플로팅 시작됨 (${currentIndex + 1}번 구절) · 구절을 마우스 클릭해 넘기세요`;
+    document.getElementById('autoStartInfo').textContent = 'Space로 플로팅 시작됨 · 구절을 마우스 클릭해서 넘기세요';
   }
 
   function togglePlayOrTimer() {
@@ -958,6 +961,7 @@
   }
 
   function getPayload() {
+    // 시작 전(일반 모드)에는 오버레이를 비워두었다가 Space를 누르면 표시
     if (!isAdminMode && !hasStartedFloating && lyrics.length > 0) {
       return {
         current: '',
@@ -1196,6 +1200,7 @@
           return;
         }
 
+        // 일반 모드: 클릭으로 원하는 구절 바로 송출
         hasStartedFloating = true;
         isFloatingLive = true;
         currentIndex = idx;
@@ -1217,7 +1222,6 @@
     if (document.activeElement.tagName === 'TEXTAREA' || document.activeElement.tagName === 'INPUT') return;
     if (e.code === 'Space') {
       e.preventDefault();
-      if (e.repeat) return;
       if (isAdminMode) {
         stampCurrentLineNow();
       } else {
