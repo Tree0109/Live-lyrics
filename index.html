@@ -73,7 +73,7 @@
   <!-- 관리자 모드 패널 -->
   <div class="admin-box" id="adminPanel">
     <div class="admin-title">
-      <span>🛠 싱크 제작 관리자 스튜디오 (보정 0s · Space로 00:00:00 기록)</span>
+      <span>🛠 싱크 제작 관리자 스튜디오 (자동 넘김 OFF · Space로 00:00:00 기록)</span>
       <span style="font-size:11px; color:#f9a8d4;">진행: <strong id="stampProgressBadge">0 / 0</strong></span>
     </div>
     <div class="row">
@@ -426,7 +426,9 @@
     syncOffsetSec = 0;
     recalculateTimeline();
     document.getElementById('playBtn').textContent = '⏸ 정지';
-    document.getElementById('autoStartInfo').textContent = '음원(MR) 재생 중 · 구절을 클릭해 넘기세요';
+    document.getElementById('autoStartInfo').textContent = isAdminMode
+      ? '관리자 모드 재생 중 · 자동 넘김 없이 Space로 직접 시간을 찍으세요'
+      : '음원(MR) 재생 중 · 구절을 클릭해 넘기세요';
   });
 
   mrPlayer.addEventListener('pause', () => {
@@ -482,7 +484,9 @@
     updateManualActionButtonLabel();
     refreshAdminJsonPreview();
     broadcast();
-    document.getElementById('autoStartInfo').textContent = '음원 로드 완료 · Space를 누르면 플로팅이 시작됩니다';
+    document.getElementById('autoStartInfo').textContent = isAdminMode
+      ? '음원 로드 완료 · [▶ 재생] 후 Space로 시간을 찍으세요'
+      : '음원 로드 완료 · Space를 누르면 플로팅이 시작됩니다';
   }
 
   function unloadLocalAudio() {
@@ -659,6 +663,7 @@
   }
 
   function formatSec(sec) {
+    if (sec === null || sec === undefined || Number.isNaN(Number(sec))) return '--:--';
     const s = Math.max(0, Math.floor(sec));
     const m = Math.floor(s / 60);
     const rem = s % 60;
@@ -669,7 +674,7 @@
     document.getElementById('elapsedDisplay').textContent = formatSec(elapsedSec);
     document.getElementById('offsetDisplay').textContent = (syncOffsetSec >= 0 ? '+' : '') + syncOffsetSec;
     document.getElementById('syncModeInfo').textContent = isAdminMode
-      ? '관리자 싱크 찍기'
+      ? '관리자 싱크 찍기 (자동 넘김 OFF)'
       : hasLocalAudio
         ? '음원(MR) + 클릭 이동'
         : 'Space 시작 + 클릭 이동';
@@ -683,6 +688,7 @@
     timerInterval = setInterval(() => {
       elapsedSec += 0.5;
       updateElapsedDisplay();
+      // 관리자 모드에서는 자동 계산 시간으로 구절이 넘어가지 않음
       if (!isAdminMode && isFloatingLive && document.getElementById('autoTimeCheck').checked) {
         syncIndexToCurrentTime(elapsedSec);
       }
@@ -695,7 +701,6 @@
     document.getElementById('playBtn').textContent = '▶ 재생';
   }
 
-  // 일반 모드에서 Space를 눌렀을 때: 싱크/위치를 다시 맞추지 않고 플로팅만 시작/유지
   function startFloatingWithSpace() {
     if (!lyrics.length || isAdminMode) return;
 
@@ -720,16 +725,18 @@
     if (!isTimerRunning) {
       startTimer();
     }
-    document.getElementById('autoStartInfo').textContent = `Space로 플로팅 시작됨 (${currentIndex + 1}번 구절) · 구절을 마우스 클릭해 넘기세요`;
+    document.getElementById('autoStartInfo').textContent = `Space로 플로팅 시작됨 (${currentIndex + 1}번 구절) · 구절을 마우스 클릭해서 넘기세요`;
   }
 
   function togglePlayOrTimer() {
     if (hasLocalAudio) {
       if (mrPlayer.paused) {
-        hasStartedFloating = true;
-        isFloatingLive = true;
-        updateManualActionButtonLabel();
-        broadcast();
+        if (!isAdminMode) {
+          hasStartedFloating = true;
+          isFloatingLive = true;
+          updateManualActionButtonLabel();
+          broadcast();
+        }
         mrPlayer.play();
       } else {
         mrPlayer.pause();
@@ -741,12 +748,15 @@
       pauseTimer();
       document.getElementById('autoStartInfo').textContent = '일시 정지됨';
     } else {
-      hasStartedFloating = true;
-      isFloatingLive = true;
-      updateManualActionButtonLabel();
-      broadcast();
+      if (!isAdminMode) {
+        hasStartedFloating = true;
+        isFloatingLive = true;
+        updateManualActionButtonLabel();
+        broadcast();
+      } else {
+        document.getElementById('autoStartInfo').textContent = '관리자 모드 타이머 동작 중 · Space로 현재 줄 시간을 찍으세요';
+      }
       startTimer();
-      document.getElementById('autoStartInfo').textContent = '재생 중 · 구절을 클릭해서 넘기세요';
     }
   }
 
@@ -760,11 +770,13 @@
       mrPlayer.pause();
       mrPlayer.currentTime = 0;
       elapsedSec = 0;
-      syncOffsetSec = 0;
+      syncOffsetSec = hasLocalAudio ? 0 : getEffectiveDefaultOffset();
       recalculateTimeline();
       updateElapsedDisplay();
       broadcast();
-      document.getElementById('autoStartInfo').textContent = '0초 초기화 완료 · Space를 누르면 플로팅이 시작됩니다';
+      document.getElementById('autoStartInfo').textContent = isAdminMode
+        ? '0초 초기화 완료 · [▶ 재생] 후 Space로 시간을 찍으세요'
+        : '0초 초기화 완료 · Space를 누르면 플로팅이 시작됩니다';
       return;
     }
 
@@ -774,7 +786,9 @@
     recalculateTimeline();
     updateElapsedDisplay();
     broadcast();
-    document.getElementById('autoStartInfo').textContent = '0초 초기화 완료 · Space를 누르면 플로팅이 시작됩니다';
+    document.getElementById('autoStartInfo').textContent = isAdminMode
+      ? '0초 초기화 완료 · [▶ 재생] 후 Space로 시간을 찍으세요'
+      : '0초 초기화 완료 · Space를 누르면 플로팅이 시작됩니다';
   }
 
   function shiftOffset(delta) {
@@ -801,7 +815,7 @@
           : parseInt(subStr.padEnd(2, '0'), 10) / 100;
         const text = m[4].trim();
         if (text) {
-          parsed.push({ text, baseSec: Number((min * 60 + sec + subSec).toFixed(2)), startSec: 0 });
+          parsed.push({ text, baseSec: Number((min * 60 + sec + subSec).toFixed(2)), startSec: null });
           stampedCount++;
         }
         return;
@@ -814,7 +828,7 @@
         const cs = parseInt(m[3], 10) / 100;
         const text = m[4].trim();
         if (text) {
-          parsed.push({ text, baseSec: Number((min * 60 + sec + cs).toFixed(2)), startSec: 0 });
+          parsed.push({ text, baseSec: Number((min * 60 + sec + cs).toFixed(2)), startSec: null });
           stampedCount++;
         }
         return;
@@ -825,7 +839,7 @@
         .replace(/^\d{1,2}:\d{2}:\d{2}\s+/g, '')
         .trim();
       if (cleaned) {
-        parsed.push({ text: cleaned, baseSec: null, startSec: 0 });
+        parsed.push({ text: cleaned, baseSec: null, startSec: null });
       }
     });
 
@@ -835,6 +849,19 @@
 
   function recalculateTimeline() {
     if (!lyrics.length) return;
+
+    // 관리자 모드에서는 자동 계산 시간으로 구절이 넘어가지 않도록 startSec을 자동 산출하지 않음
+    if (isAdminMode) {
+      lyrics.forEach(item => {
+        item.startSec = (item.baseSec !== null && item.baseSec !== undefined)
+          ? Math.max(0, item.baseSec)
+          : null;
+      });
+      renderList();
+      updateElapsedDisplay();
+      refreshAdminJsonPreview();
+      return;
+    }
 
     if (isLrcMode) {
       let lastValid = 0;
@@ -862,14 +889,13 @@
   }
 
   function syncIndexToCurrentTime(nowSec) {
+    // 관리자 모드에서는 자동으로 다음 소절로 넘어가지 않음
+    if (isAdminMode) return;
     if (!lyrics.length) return;
-    if (isAdminMode && isLrcMode && lyrics.some(l => l.baseSec === null || l.baseSec === undefined)) {
-      return;
-    }
 
     let nextIdx = 0;
     for (let i = 0; i < lyrics.length; i++) {
-      if (nowSec >= lyrics[i].startSec) nextIdx = i;
+      if (lyrics[i].startSec !== null && nowSec >= lyrics[i].startSec) nextIdx = i;
       else break;
     }
 
@@ -1140,7 +1166,7 @@
     }
 
     if (isAdminMode) {
-      document.getElementById('autoStartInfo').textContent = '관리자 모드(보정 0s) · [▶ 재생] 후 소절마다 Space로 시간을 찍으세요';
+      document.getElementById('autoStartInfo').textContent = '관리자 모드(자동 넘김 OFF) · [▶ 재생] 후 소절마다 Space로 시간을 찍으세요';
       return;
     }
 
