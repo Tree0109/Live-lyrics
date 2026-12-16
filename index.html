@@ -2,12 +2,25 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<title>플로팅 가사 컨트롤러 (1/4 뷰 · 자동 팝업 ON/OFF)</title>
+<title>플로팅 가사 컨트롤러 (Space 시작 · 곡 종료 시 숨김)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gaegu:wght@400;700&family=Hi+Melody&family=Jua&family=Nanum+Myeongjo:wght@400;700&family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;600;700;800&family=Sunflower:wght@500;700&display=swap" rel="stylesheet">
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
+  @font-face {
+    font-family: 'YOnepickTTF-Bold';
+    src: url('https://fastly.jsdelivr.net/gh/projectnoonnu/2410-1@1.0/YOnepickTTF-Bold.woff2') format('woff2');
+    font-weight: 700;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: 'YOnepickTTF-Regular';
+    src: url('https://fastly.jsdelivr.net/gh/projectnoonnu/2410-1@1.0/YOnepickTTF-Regular.woff2') format('woff2');
+    font-weight: 400;
+    font-style: normal;
+  }
+
   * { box-sizing: border-box; }
   body {
     font-family: 'Noto Sans KR', sans-serif;
@@ -79,7 +92,6 @@
     min-width: 0;
   }
   input[type="color"] { padding: 1px 3px; width: 32px; height: 24px; cursor: pointer; }
-  input[type="range"] { padding: 0; accent-color: #22c55e; cursor: pointer; }
   button {
     padding: 5px 8px;
     border: none;
@@ -114,9 +126,6 @@
 
   .bar-box { background: #141417; padding: 6px 8px; border-radius: 7px; border: 1px solid #32323c; display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; font-size: 11px; }
   .time-badge { font-variant-numeric: tabular-nums; font-weight: 800; color: #facc15; font-size: 12px; }
-  .meter-wrap { position: relative; width: 76px; height: 8px; background: #27272e; border-radius: 999px; overflow: hidden; display: inline-block; vertical-align: middle; }
-  .meter-fill { height: 100%; width: 0%; background: #22c55e; transition: width 0.06s linear, background-color 0.12s ease; }
-  .meter-threshold-mark { position: absolute; top: 0; bottom: 0; width: 2px; background: #facc15; left: 25%; pointer-events: none; }
 
   .audio-box { background: #141417; padding: 6px 8px; border-radius: 7px; border: 1px solid #32323c; display: flex; flex-direction: column; gap: 5px; }
   audio { width: 100%; height: 28px; border-radius: 6px; }
@@ -187,7 +196,7 @@
     <!-- 검색 & GitHub 공용 songs.json 목록 -->
     <div class="search-box">
       <div class="row">
-        <input type="text" id="songQuery" placeholder="곡/가수 검색 (유튜브 자동 연동)" style="flex:1;" onkeydown="if(event.key==='Enter') searchLyrics()">
+        <input type="text" id="songQuery" placeholder="곡/가수 검색 (공용 + LRCLIB 통합)" style="flex:1;" onkeydown="if(event.key==='Enter') searchLyrics()">
         <button class="search-btn" onclick="searchLyrics()">🔍 검색</button>
         <button class="shared-btn" onclick="loadSharedSongs(true)">🌐 공용 (<span id="sharedCountBadge">0</span>)</button>
       </div>
@@ -209,50 +218,20 @@
       <audio id="mrAudioPlayer" controls style="display:none;"></audio>
     </div>
 
-    <!-- 마이크 선택 + 실시간 입력 레벨(%) + STT/볼륨 첫 시작 설정 -->
-    <div class="bar-box" style="flex-direction:column; align-items:stretch; gap:5px;">
-      <div class="row" style="width:100%; justify-content:space-between;">
-        <div class="row" style="flex:1; min-width:0;">
-          <span style="color:#a1a1aa;">마이크</span>
-          <select id="micSelect" style="flex:1;" onchange="switchMicDevice()">
-            <option value="">기본 마이크</option>
-          </select>
-          <button class="time-btn" onclick="refreshMicDevices()" title="마이크 새로고침">↻</button>
-        </div>
-        <div class="row">
-          <span class="meter-wrap">
-            <span class="meter-fill" id="micMeter"></span>
-            <span class="meter-threshold-mark" id="micThresholdMark"></span>
-          </span>
-          <span id="micLevelText" style="font-size:10.5px; font-variant-numeric:tabular-nums; color:#22c55e; min-width:28px; text-align:right; font-weight:700;">0%</span>
-        </div>
-      </div>
-
-      <div class="row" style="width:100%; justify-content:space-between; border-top:1px solid #27272e; padding-top:5px;">
-        <div class="row">
-          <label style="display:flex; align-items:center; gap:3px; cursor:pointer;">
-            <input type="checkbox" id="sttStartCheck" checked onchange="saveStartTriggerSettings()">
-            STT 시작
-          </label>
-          <label style="display:flex; align-items:center; gap:3px; cursor:pointer;">
-            <input type="checkbox" id="micAutoStartCheck" checked onchange="saveStartTriggerSettings()">
-            소리 시작
-          </label>
-        </div>
-        <div class="row">
-          <span style="color:#a1a1aa;">기준</span>
-          <input type="range" id="micThresholdSlider" min="5" max="90" value="25" style="width:52px;" oninput="syncMicThresholdFromSlider()">
-          <input type="number" id="micThresholdInput" min="5" max="90" value="25" style="width:38px; padding:2px 4px; font-size:11px; text-align:right;" onchange="syncMicThresholdFromInput()">
-          <span style="color:#a1a1aa;">%</span>
-        </div>
-      </div>
-      <div style="font-size:10.5px; color:#a1a1aa;">STT: <strong id="sttStatusBadge" style="color:#38bdf8;">대기 중</strong></div>
+    <!-- 시작 방식 안내 바 -->
+    <div class="bar-box" style="justify-content:space-between;">
+      <span style="color:#a1a1aa;">시작 트리거: <strong style="color:#facc15;">Space 바</strong> (또는 구절 클릭)</span>
+      <span style="font-size:10.5px; color:#34d399; font-weight:700;">곡 종료 시 자동 숨김</span>
     </div>
 
     <!-- 폰트 / 크기 / 색상 설정 -->
     <div class="bar-box">
       <div class="row" style="width:100%;">
         <select id="fontSelect" style="flex:1;" onchange="saveAndBroadcastStyle()">
+          <optgroup label="눈누 추천 폰트">
+            <option value="'YOnepickTTF-Bold', sans-serif">Y최애체 Bold</option>
+            <option value="'YOnepickTTF-Regular', sans-serif">Y최애체 Regular</option>
+          </optgroup>
           <optgroup label="깔끔한 고딕·명조">
             <option value="'Noto Sans KR', sans-serif">모던 고딕 (Noto Sans KR)</option>
             <option value="'Nanum Myeongjo', serif">감성 명조체 (나눔명조)</option>
@@ -296,23 +275,23 @@
       </div>
       <div class="row">
         <span class="time-badge" id="elapsedDisplay">00:00</span>/
-        <input type="number" id="durationSec" value="210" min="30" max="900" style="width:42px; padding:2px 4px;" onchange="recalculateTimeline()">s
+        <input type="number" id="durationSec" value="210" min="1" max="900" style="width:42px; padding:2px 4px;" onchange="recalculateTimeline()">s
         <span style="color:#a1a1aa; font-size:10px;">(<span id="offsetDisplay">0</span>s)</span>
       </div>
     </div>
 
-    <textarea id="rawLyrics" placeholder="가사 한 줄씩 입력 후 [적용] · 자동 넘김 + 클릭 점프"></textarea>
+    <textarea id="rawLyrics" placeholder="가사 한 줄씩 입력 후 [적용] · Space 바로 시작 + 구절 클릭 점프"></textarea>
 
     <div class="row">
       <button onclick="prepareLyrics()">적용</button>
-      <button class="stamp-btn" id="manualStartOrStampBtn" onclick="onManualActionButton()">🎙 시작</button>
+      <button class="stamp-btn" id="manualStartOrStampBtn" onclick="onManualActionButton()">🎙 시작 (Space)</button>
       <button class="clear-btn" onclick="clearLyrics()">지우기</button>
       <button class="copy" onclick="copyOverlayUrl()">📋 복사</button>
     </div>
 
     <div class="status-box">
       <div><strong>연동:</strong> <span id="connStatus">연결 중...</span> (<span id="peerCount">0</span>) | <span id="syncModeInfo">대기</span></div>
-      <div><strong>상태:</strong> <span id="autoStartInfo">가사 적용 후 시작 · 구절 클릭 점프</span></div>
+      <div><strong>상태:</strong> <span id="autoStartInfo">가사 적용 후 Space 바를 누르면 시작됩니다</span></div>
     </div>
   </div>
 
@@ -322,10 +301,10 @@
   </div>
 </div>
 
-<!-- 오른쪽: 유튜브 우선 구글 검색 & 자동 팝업 ON/OFF -->
+<!-- 오른쪽: 유튜브 단일 팝업 검색 & 자동 팝업 ON/OFF -->
 <div class="right-search">
   <div class="row" style="justify-content:space-between;">
-    <h3>🔎 유튜브 우선 검색</h3>
+    <h3>▶ 유튜브 검색 연동</h3>
     <label style="display:flex; align-items:center; gap:4px; cursor:pointer; font-size:11px; color:#facc15; font-weight:700;">
       <input type="checkbox" id="autoPopupCheck" checked onchange="saveAutoPopupSetting()">
       자동 팝업
@@ -337,7 +316,7 @@
       <input
         type="text"
         id="ytSearchInput"
-        placeholder="검색어 입력 → 가사 연동 + 자동 팝업"
+        placeholder="유튜브 검색어 입력 → 가사 연동 + 팝업"
         style="flex:1;"
         oninput="onSearchInputChange()"
         onkeydown="if(event.key==='Enter') runSearchAndOptionalPopup(true)"
@@ -346,15 +325,12 @@
     </div>
 
     <div class="row" style="justify-content:space-between;">
-      <label style="display:flex; align-items:center; gap:4px; cursor:pointer; font-size:10.5px; color:#d4d4d8;">
-        <input type="checkbox" id="preferWatchVideoCheck" checked>
-        유튜브 영상(`watch`) 우선
-      </label>
-      <button class="time-btn" onclick="openGoogleYoutubeSearchPopup()">수동 팝업</button>
+      <span style="font-size:10.5px; color:#a1a1aa;">단일 팝업 창 1개 재사용</span>
+      <button class="time-btn" onclick="openYoutubeSearchPopup()">팝업 열기</button>
     </div>
 
     <div class="yt-note">
-      * <strong>자동 팝업</strong>이 켜져 있으면 검색 시 단일 팝업 창으로 유튜브 우선 구글 검색 결과가 바로 뜨고, 끄면 왼쪽 가사 검색만 실행돼요.
+      * <strong>자동 팝업</strong>이 켜져 있으면 검색 시 유튜브 팝업 창이 열리고(이미 떠 있으면 같은 창에서 주소만 갱신), 끄면 왼쪽 가사 검색만 실행돼요.
     </div>
   </div>
 </div>
@@ -362,15 +338,10 @@
 <script>
   const ROOM_STORAGE_KEY = 'floating_lyrics_unique_room_v1';
   const STYLE_STORAGE_KEY = 'floating_lyrics_style_v1';
-  const MIC_STORAGE_KEY = 'floating_lyrics_mic_id_v1';
-  const MIC_THRESHOLD_STORAGE_KEY = 'floating_lyrics_mic_threshold_v1';
-  const MIC_AUTOSTART_STORAGE_KEY = 'floating_lyrics_mic_autostart_v1';
-  const STT_START_STORAGE_KEY = 'floating_lyrics_stt_start_v1';
   const AUTO_POPUP_STORAGE_KEY = 'floating_lyrics_auto_popup_v1';
   const SHARED_SONGS_URL = './songs.json';
-  const YT_POPUP_WINDOW_NAME = 'floating_lyrics_yt_search_popup';
+  const YT_POPUP_WINDOW_NAME = 'floating_lyrics_yt_popup';
   const DEFAULT_OFFSET_SEC = 0;
-  const MIC_START_REQUIRED_FRAMES = 8;
 
   function getOrCreateUserRoomId() {
     let roomId = localStorage.getItem(ROOM_STORAGE_KEY);
@@ -400,18 +371,10 @@
 
   let hasStartedFloating = false;
   let isFloatingLive = false;
+  let isSongEnded = false;
 
   let hasLocalAudio = false;
   let localAudioUrl = null;
-
-  let audioCtx = null;
-  let analyser = null;
-  let micStream = null;
-  let meterRafId = null;
-  let micThresholdPct = 25;
-
-  let recognition = null;
-  let isSttListening = false;
 
   let timerInterval = null;
   let isTimerRunning = false;
@@ -446,13 +409,13 @@
       .trim();
   }
 
- function buildYoutubeSearchUrl(query) {
+  function buildYoutubeSearchUrl(query) {
     return query
       ? `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`
       : 'https://www.youtube.com';
   }
 
-  function openGoogleYoutubeSearchPopup() {
+  function openYoutubeSearchPopup() {
     const raw = document.getElementById('ytSearchInput').value.trim();
     const cleaned = cleanSongQueryForLyrics(raw) || raw;
     const targetUrl = buildYoutubeSearchUrl(cleaned);
@@ -490,7 +453,7 @@
 
     const autoPopupEnabled = document.getElementById('autoPopupCheck')?.checked !== false;
     if (forcePopup || autoPopupEnabled) {
-      openGoogleYoutubeSearchPopup();
+      openYoutubeSearchPopup();
     }
   }
 
@@ -508,147 +471,12 @@
     searchSyncDebounceTimer = setTimeout(() => {
       if (cleaned.length >= 2) {
         searchLyrics();
+        const autoPopupEnabled = document.getElementById('autoPopupCheck')?.checked !== false;
+        if (autoPopupEnabled) {
+          openYoutubeSearchPopup();
+        }
       }
-    }, 550);
-  }
-
-  function loadStartTriggerSettings() {
-    const savedThresh = Number(localStorage.getItem(MIC_THRESHOLD_STORAGE_KEY));
-    if (Number.isFinite(savedThresh) && savedThresh >= 5 && savedThresh <= 90) {
-      micThresholdPct = Math.round(savedThresh);
-    }
-    const savedMicAuto = localStorage.getItem(MIC_AUTOSTART_STORAGE_KEY);
-    const micCheck = document.getElementById('micAutoStartCheck');
-    if (micCheck && savedMicAuto !== null) {
-      micCheck.checked = savedMicAuto === '1';
-    }
-    const savedStt = localStorage.getItem(STT_START_STORAGE_KEY);
-    const sttCheck = document.getElementById('sttStartCheck');
-    if (sttCheck && savedStt !== null) {
-      sttCheck.checked = savedStt === '1';
-    }
-    applyMicThresholdUI(micThresholdPct);
-  }
-
-  function applyMicThresholdUI(val) {
-    const clamped = Math.max(5, Math.min(90, Math.round(Number(val) || 25)));
-    micThresholdPct = clamped;
-    const slider = document.getElementById('micThresholdSlider');
-    const numInput = document.getElementById('micThresholdInput');
-    const mark = document.getElementById('micThresholdMark');
-    if (slider) slider.value = clamped;
-    if (numInput) numInput.value = clamped;
-    if (mark) mark.style.left = `${clamped}%`;
-  }
-
-  function saveStartTriggerSettings() {
-    localStorage.setItem(MIC_THRESHOLD_STORAGE_KEY, String(micThresholdPct));
-    const micCheck = document.getElementById('micAutoStartCheck');
-    const sttCheck = document.getElementById('sttStartCheck');
-    if (micCheck) localStorage.setItem(MIC_AUTOSTART_STORAGE_KEY, micCheck.checked ? '1' : '0');
-    if (sttCheck) localStorage.setItem(STT_START_STORAGE_KEY, sttCheck.checked ? '1' : '0');
-
-    updateManualActionButtonLabel();
-    if (!isAdminMode && !hasStartedFloating && lyrics.length > 0 && sttCheck?.checked) {
-      startSpeechRecognitionForStart();
-    } else if (!sttCheck?.checked || hasStartedFloating || isAdminMode) {
-      stopSpeechRecognition();
-    }
-  }
-
-  function syncMicThresholdFromSlider() {
-    applyMicThresholdUI(document.getElementById('micThresholdSlider').value);
-    saveStartTriggerSettings();
-  }
-
-  function syncMicThresholdFromInput() {
-    applyMicThresholdUI(document.getElementById('micThresholdInput').value);
-    saveStartTriggerSettings();
-  }
-
-  function setSttStatus(text, color = '#38bdf8') {
-    const el = document.getElementById('sttStatusBadge');
-    if (el) {
-      el.textContent = text;
-      el.style.color = color;
-    }
-  }
-
-  function stopSpeechRecognition() {
-    isSttListening = false;
-    if (recognition) {
-      try { recognition.onend = null; recognition.stop(); } catch (e) {}
-      recognition = null;
-    }
-    setSttStatus('대기 중', '#a1a1aa');
-  }
-
-  function startSpeechRecognitionForStart() {
-    if (isAdminMode || hasStartedFloating || !lyrics.length) return;
-    if (!document.getElementById('sttStartCheck')?.checked) {
-      setSttStatus('꺼짐', '#a1a1aa');
-      return;
-    }
-
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      setSttStatus('미지원 (마이크/Space)', '#facc15');
-      return;
-    }
-
-    if (recognition) {
-      try { recognition.onend = null; recognition.stop(); } catch (e) {}
-      recognition = null;
-    }
-
-    try {
-      const rec = new SpeechRec();
-      rec.lang = 'ko-KR';
-      rec.interimResults = true;
-      rec.continuous = true;
-
-      rec.onstart = () => {
-        isSttListening = true;
-        setSttStatus('음성 감지 대기 중', '#34d399');
-      };
-
-      rec.onresult = (event) => {
-        if (isAdminMode || hasStartedFloating || !lyrics.length) return;
-        let transcript = '';
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          transcript += event.results[i][0]?.transcript || '';
-        }
-        if (transcript.trim().length > 0) {
-          setSttStatus('인식 → 시작!', '#facc15');
-          startFloatingTrigger('stt');
-        }
-      };
-
-      rec.onerror = (e) => {
-        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-          setSttStatus('권한 필요', '#f87171');
-          isSttListening = false;
-        }
-      };
-
-      rec.onend = () => {
-        isSttListening = false;
-        if (!isAdminMode && !hasStartedFloating && lyrics.length > 0 && document.getElementById('sttStartCheck')?.checked) {
-          setTimeout(() => {
-            if (!isAdminMode && !hasStartedFloating && lyrics.length > 0) {
-              startSpeechRecognitionForStart();
-            }
-          }, 300);
-        } else {
-          setSttStatus('대기 중', '#a1a1aa');
-        }
-      };
-
-      recognition = rec;
-      rec.start();
-    } catch (e) {
-      setSttStatus('재시도 대기', '#facc15');
-    }
+    }, 650);
   }
 
   function getEffectiveDefaultOffset() {
@@ -660,8 +488,10 @@
     if (!btn) return;
     if (isAdminMode) {
       btn.textContent = '⏱ 찍기 (Space)';
+    } else if (isSongEnded) {
+      btn.textContent = '⏹ 종료됨';
     } else if (!hasStartedFloating) {
-      btn.textContent = '🎙 시작';
+      btn.textContent = '🎙 시작 (Space)';
     } else {
       btn.textContent = '● 진행 중';
     }
@@ -671,7 +501,7 @@
     if (isAdminMode) {
       stampCurrentLineNow();
     } else {
-      startFloatingTrigger('manual');
+      startFloatingTrigger('button');
     }
   }
 
@@ -682,12 +512,6 @@
     panel.classList.toggle('active', isAdminMode);
     btn.classList.toggle('active', isAdminMode);
     btn.textContent = isAdminMode ? '🛠 관리자 ON' : '🛠 관리자';
-
-    if (isAdminMode) {
-      stopSpeechRecognition();
-    } else if (!hasStartedFloating && lyrics.length > 0) {
-      startSpeechRecognitionForStart();
-    }
 
     if (!hasLocalAudio) {
       syncOffsetSec = getEffectiveDefaultOffset();
@@ -701,6 +525,7 @@
     }
     updateManualActionButtonLabel();
     refreshAdminJsonPreview();
+    broadcast();
   }
 
   function toggleAdminMode() {
@@ -801,6 +626,27 @@
     });
   }
 
+  function handleSongFinished() {
+    if (isAdminMode || !lyrics.length) return;
+    isSongEnded = true;
+    isFloatingLive = false;
+    pauseTimer();
+    renderList();
+    broadcast();
+    updateManualActionButtonLabel();
+    document.getElementById('autoStartInfo').textContent = '곡 종료 · 오버레이 가사 숨김';
+  }
+
+  function checkSongEndByDuration(nowSec) {
+    if (isAdminMode || !lyrics.length || !hasStartedFloating || isSongEnded) return;
+    const totalDur = Math.max(1, Number(document.getElementById('durationSec').value) || 210);
+    if (nowSec >= totalDur) {
+      elapsedSec = totalDur;
+      updateElapsedDisplay();
+      handleSongFinished();
+    }
+  }
+
   mrPlayer.addEventListener('loadedmetadata', () => {
     if (mrPlayer.duration && isFinite(mrPlayer.duration)) {
       document.getElementById('durationSec').value = Math.round(mrPlayer.duration);
@@ -811,8 +657,10 @@
 
   mrPlayer.addEventListener('play', () => {
     if (!hasLocalAudio) return;
+    isSongEnded = false;
     syncOffsetSec = 0;
     recalculateTimeline();
+    updateManualActionButtonLabel();
     document.getElementById('playBtn').textContent = '⏸';
     document.getElementById('autoStartInfo').textContent = 'MR 재생 중 · 클릭 점프 가능';
   });
@@ -820,25 +668,43 @@
   mrPlayer.addEventListener('pause', () => {
     if (!hasLocalAudio) return;
     document.getElementById('playBtn').textContent = '▶';
-    document.getElementById('autoStartInfo').textContent = 'MR 일시 정지';
+    if (!isSongEnded) {
+      document.getElementById('autoStartInfo').textContent = 'MR 일시 정지';
+    }
   });
 
   mrPlayer.addEventListener('timeupdate', () => {
     if (!hasLocalAudio) return;
     elapsedSec = mrPlayer.currentTime;
     updateElapsedDisplay();
-    if (!isAdminMode && isFloatingLive && document.getElementById('autoTimeCheck').checked) {
-      syncIndexToCurrentTime(elapsedSec);
+    if (!isAdminMode && isFloatingLive && !isSongEnded) {
+      if (document.getElementById('autoTimeCheck').checked) {
+        syncIndexToCurrentTime(elapsedSec);
+      }
+      checkSongEndByDuration(elapsedSec);
     }
   });
 
   mrPlayer.addEventListener('seeked', () => {
     if (!hasLocalAudio) return;
     elapsedSec = mrPlayer.currentTime;
+    const totalDur = Math.max(1, Number(document.getElementById('durationSec').value) || 210);
+    if (elapsedSec < totalDur && isSongEnded) {
+      isSongEnded = false;
+      isFloatingLive = true;
+      updateManualActionButtonLabel();
+    }
     updateElapsedDisplay();
-    if (!isAdminMode && isFloatingLive && document.getElementById('autoTimeCheck').checked) {
+    if (!isAdminMode && isFloatingLive && !isSongEnded && document.getElementById('autoTimeCheck').checked) {
       syncIndexToCurrentTime(elapsedSec);
     }
+    checkSongEndByDuration(elapsedSec);
+    broadcast();
+  });
+
+  mrPlayer.addEventListener('ended', () => {
+    if (!hasLocalAudio) return;
+    handleSongFinished();
   });
 
   function loadLocalAudioFile(event) {
@@ -865,13 +731,13 @@
     currentIndex = 0;
     hasStartedFloating = false;
     isFloatingLive = false;
+    isSongEnded = false;
     recalculateTimeline();
     updateElapsedDisplay();
     updateManualActionButtonLabel();
     refreshAdminJsonPreview();
     broadcast();
-    if (!isAdminMode && lyrics.length > 0) startSpeechRecognitionForStart();
-    document.getElementById('autoStartInfo').textContent = 'MR 로드 완료 · 시작 대기 중';
+    document.getElementById('autoStartInfo').textContent = 'MR 로드 완료 · Space 바를 누르면 시작됩니다';
   }
 
   function unloadLocalAudio() {
@@ -936,138 +802,6 @@
     });
   }
 
-  async function resumeAudioContextIfNeeded() {
-    if (audioCtx && audioCtx.state === 'suspended') {
-      try { await audioCtx.resume(); } catch (e) {}
-    }
-  }
-
-  window.addEventListener('pointerdown', resumeAudioContextIfNeeded);
-  window.addEventListener('keydown', resumeAudioContextIfNeeded);
-
-  async function refreshMicDevices() {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
-    try {
-      const tempStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      tempStream.getTracks().forEach(t => t.stop());
-    } catch (e) {}
-
-    try {
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      const mics = devices.filter(d => d.kind === 'audioinput');
-      const select = document.getElementById('micSelect');
-      const savedMic = localStorage.getItem(MIC_STORAGE_KEY) || '';
-
-      select.innerHTML = '';
-      if (!mics.length) {
-        select.innerHTML = '<option value="">마이크 없음</option>';
-        return;
-      }
-
-      mics.forEach((m, i) => {
-        const opt = document.createElement('option');
-        opt.value = m.deviceId;
-        opt.textContent = m.label || `마이크 ${i + 1}`;
-        select.appendChild(opt);
-      });
-
-      if (savedMic && mics.some(m => m.deviceId === savedMic)) select.value = savedMic;
-      await attachSelectedMicStream();
-    } catch (e) {}
-  }
-
-  async function attachSelectedMicStream() {
-    const deviceId = document.getElementById('micSelect').value;
-    if (deviceId) localStorage.setItem(MIC_STORAGE_KEY, deviceId);
-
-    if (meterRafId) cancelAnimationFrame(meterRafId);
-    if (micStream) micStream.getTracks().forEach(t => t.stop());
-    if (audioCtx) {
-      try { await audioCtx.close(); } catch (e) {}
-      audioCtx = null;
-    }
-
-    const meterEl = document.getElementById('micMeter');
-    const levelTextEl = document.getElementById('micLevelText');
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
-
-    try {
-      const constraints = {
-        audio: deviceId
-          ? { deviceId: { exact: deviceId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false }
-          : { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
-      };
-      micStream = await navigator.mediaDevices.getUserMedia(constraints);
-      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === 'suspended') await audioCtx.resume();
-
-      const src = audioCtx.createMediaStreamSource(micStream);
-      analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 1024;
-      analyser.smoothingTimeConstant = 0.45;
-      src.connect(analyser);
-
-      const freqData = new Uint8Array(analyser.frequencyBinCount);
-      const timeData = new Uint8Array(analyser.fftSize);
-      let micStartHoldFrames = 0;
-
-      const tick = () => {
-        if (!analyser) return;
-        analyser.getByteFrequencyData(freqData);
-        analyser.getByteTimeDomainData(timeData);
-
-        let sumSq = 0;
-        for (let i = 0; i < timeData.length; i++) {
-          const norm = (timeData[i] - 128) / 128;
-          sumSq += norm * norm;
-        }
-        const rms = Math.sqrt(sumSq / timeData.length);
-
-        let fSum = 0;
-        for (let i = 1; i < freqData.length; i++) fSum += freqData[i];
-        const fAvg = fSum / Math.max(1, freqData.length - 1);
-
-        const pct = Math.max(0, Math.min(100, Math.round(Math.max(rms * 320, (fAvg / 45) * 100))));
-
-        if (meterEl) {
-          meterEl.style.width = `${pct}%`;
-          meterEl.style.background = pct >= 75 ? '#ef4444' : pct >= micThresholdPct ? '#facc15' : '#22c55e';
-        }
-        if (levelTextEl) {
-          levelTextEl.textContent = `${pct}%`;
-          levelTextEl.style.color = pct >= 75 ? '#ef4444' : pct >= micThresholdPct ? '#facc15' : '#22c55e';
-        }
-
-        const micAutoEnabled = document.getElementById('micAutoStartCheck')?.checked;
-        if (micAutoEnabled && !isAdminMode && !hasStartedFloating && lyrics.length > 0) {
-          if (pct >= micThresholdPct) {
-            micStartHoldFrames += 1;
-            if (micStartHoldFrames >= MIC_START_REQUIRED_FRAMES) {
-              micStartHoldFrames = 0;
-              startFloatingTrigger('mic');
-            }
-          } else {
-            micStartHoldFrames = 0;
-          }
-        } else {
-          micStartHoldFrames = 0;
-        }
-
-        meterRafId = requestAnimationFrame(tick);
-      };
-      meterRafId = requestAnimationFrame(tick);
-    } catch (e) {
-      if (levelTextEl) {
-        levelTextEl.textContent = '권한';
-        levelTextEl.style.color = '#f87171';
-      }
-    }
-  }
-
-  async function switchMicDevice() {
-    await attachSelectedMicStream();
-  }
-
   function formatSec(sec) {
     if (sec === null || sec === undefined || Number.isNaN(Number(sec))) return '--:--';
     const s = Math.max(0, Math.floor(sec));
@@ -1093,8 +827,11 @@
     timerInterval = setInterval(() => {
       elapsedSec += 0.5;
       updateElapsedDisplay();
-      if (!isAdminMode && isFloatingLive && document.getElementById('autoTimeCheck').checked) {
-        syncIndexToCurrentTime(elapsedSec);
+      if (!isAdminMode && isFloatingLive && !isSongEnded) {
+        if (document.getElementById('autoTimeCheck').checked) {
+          syncIndexToCurrentTime(elapsedSec);
+        }
+        checkSongEndByDuration(elapsedSec);
       }
     }, 500);
   }
@@ -1106,42 +843,36 @@
   }
 
   function startFloatingTrigger(source = 'space') {
-    if (!lyrics.length || isAdminMode) return;
+    if (!lyrics.length || isAdminMode || isSongEnded) return;
     if (hasStartedFloating && isFloatingLive) return;
 
     hasStartedFloating = true;
     isFloatingLive = true;
     manualJumpHoldUntil = Date.now() + 1200;
-    stopSpeechRecognition();
 
     renderList();
     broadcast();
     updateManualActionButtonLabel();
 
-    const label = source === 'stt'
-      ? `STT 시작 (${currentIndex + 1}번)`
-      : source === 'mic'
-        ? `소리 시작 (${currentIndex + 1}번)`
-        : source === 'manual'
-          ? `버튼 시작 (${currentIndex + 1}번)`
-          : `Space 시작 (${currentIndex + 1}번)`;
+    const label = source === 'button'
+      ? `버튼 시작 (${currentIndex + 1}번)`
+      : `Space 시작 (${currentIndex + 1}번)`;
 
     if (hasLocalAudio) {
       if (mrPlayer.paused) mrPlayer.play();
     } else if (!isTimerRunning) {
       startTimer();
     }
-    document.getElementById('autoStartInfo').textContent = `${label} · 자동 진행 (클릭 점프)`;
+    document.getElementById('autoStartInfo').textContent = `${label} · 곡 종료 시 자동 숨김`;
   }
 
   function togglePlayOrTimer() {
     if (hasLocalAudio) {
       if (mrPlayer.paused) {
-        if (!isAdminMode) {
+        if (!isAdminMode && !isSongEnded) {
           hasStartedFloating = true;
           isFloatingLive = true;
           manualJumpHoldUntil = Date.now() + 1200;
-          stopSpeechRecognition();
           updateManualActionButtonLabel();
           broadcast();
         }
@@ -1156,11 +887,10 @@
       pauseTimer();
       document.getElementById('autoStartInfo').textContent = '일시 정지';
     } else {
-      if (!isAdminMode) {
+      if (!isAdminMode && !isSongEnded) {
         hasStartedFloating = true;
         isFloatingLive = true;
         manualJumpHoldUntil = Date.now() + 1200;
-        stopSpeechRecognition();
         updateManualActionButtonLabel();
         broadcast();
       }
@@ -1171,6 +901,7 @@
   function resetPlayback() {
     hasStartedFloating = false;
     isFloatingLive = false;
+    isSongEnded = false;
     manualJumpHoldUntil = 0;
     currentIndex = 0;
     updateManualActionButtonLabel();
@@ -1183,8 +914,7 @@
       recalculateTimeline();
       updateElapsedDisplay();
       broadcast();
-      if (!isAdminMode && lyrics.length > 0) startSpeechRecognitionForStart();
-      document.getElementById('autoStartInfo').textContent = '0초 초기화 완료';
+      document.getElementById('autoStartInfo').textContent = '0초 초기화 · Space 바를 누르면 시작됩니다';
       return;
     }
 
@@ -1194,8 +924,7 @@
     recalculateTimeline();
     updateElapsedDisplay();
     broadcast();
-    if (!isAdminMode && lyrics.length > 0) startSpeechRecognitionForStart();
-    document.getElementById('autoStartInfo').textContent = '0초 초기화 완료';
+    document.getElementById('autoStartInfo').textContent = '0초 초기화 · Space 바를 누르면 시작됩니다';
   }
 
   function shiftOffset(delta) {
@@ -1287,7 +1016,7 @@
   }
 
   function syncIndexToCurrentTime(nowSec) {
-    if (isAdminMode || !lyrics.length) return;
+    if (isAdminMode || isSongEnded || !lyrics.length) return;
     if (Date.now() < manualJumpHoldUntil) return;
 
     let nextIdx = 0;
@@ -1402,12 +1131,16 @@
   }
 
   function getPayload() {
+    if (!isAdminMode && isSongEnded) {
+      return { current: '', next: '', style: getCurrentStyle() };
+    }
     if (!isAdminMode && !hasStartedFloating && lyrics.length > 0) {
       return { current: '', next: lyrics[0]?.text || '', style: getCurrentStyle() };
     }
+    const safeIdx = Math.min(currentIndex, Math.max(0, lyrics.length - 1));
     return {
-      current: lyrics[currentIndex]?.text || '',
-      next: lyrics[currentIndex + 1]?.text || '',
+      current: lyrics[safeIdx]?.text || '',
+      next: lyrics[safeIdx + 1]?.text || '',
       style: getCurrentStyle()
     };
   }
@@ -1468,6 +1201,20 @@
     }
   }
 
+  function searchSharedSongsLocal(query) {
+    const q = String(query || '').toLowerCase().trim();
+    const compactQ = q.replace(/\s+/g, '');
+    if (!q || !sharedSongsCache.length) return [];
+
+    return sharedSongsCache.filter(item => {
+      const title = String(item.title || '').toLowerCase();
+      const artist = String(item.artist || '').toLowerCase();
+      const combined = `${title} ${artist}`;
+      const compactCombined = combined.replace(/\s+/g, '');
+      return combined.includes(q) || (compactQ && compactCombined.includes(compactQ));
+    });
+  }
+
   async function fetchExpandedCandidates(query) {
     const queries = [query];
     const compact = query.replace(/\s+/g, '');
@@ -1516,47 +1263,79 @@
     resultsEl.style.display = 'flex';
     resultsEl.innerHTML = '<div style="font-size:11px; color:#a1a1aa; padding:3px;">검색 중...</div>';
 
-    try {
-      const data = await fetchExpandedCandidates(query);
-      if (!data.length) {
-        resultsEl.innerHTML = '<div style="font-size:11px; color:#f87171; padding:3px;">검색 결과 없음</div>';
-        return;
-      }
-
-      resultsEl.innerHTML = '';
-      data.slice(0, 25).forEach(item => {
-        const bestText = item.syncedLyrics || item.plainLyrics || '';
-        const hasSync = Boolean(item.syncedLyrics);
-        const dur = Math.round(Number(item.duration) || 210);
-        const row = document.createElement('div');
-        row.className = 'result-item';
-        row.innerHTML = `
-          <span class="result-title">${hasSync ? '<span class="badge-sync">싱크</span>' : '<span class="badge-plain">일반</span>'}${item.trackName}</span>
-          <span class="result-meta">${item.artistName} · ${formatSec(dur)}</span>
-        `;
-        row.onclick = () => {
-          document.getElementById('durationSec').value = dur;
-          document.getElementById('rawLyrics').value = bestText.trim();
-          const tEl = document.getElementById('adminSongTitle');
-          const aEl = document.getElementById('adminSongArtist');
-          if (tEl) tEl.value = item.trackName || '';
-          if (aEl) aEl.value = item.artistName || '';
-          resultsEl.style.display = 'none';
-          prepareLyrics();
-        };
-        resultsEl.appendChild(row);
-      });
-    } catch (e) {
-      resultsEl.innerHTML = `<div style="font-size:11px; color:#f87171; padding:3px;">검색 오류: ${e?.message || '실패'}</div>`;
+    if (!sharedSongsCache.length) {
+      await loadSharedSongs(false);
     }
+
+    const sharedMatches = searchSharedSongsLocal(query);
+
+    let apiData = [];
+    let apiError = null;
+    try {
+      apiData = await fetchExpandedCandidates(query);
+    } catch (e) {
+      apiError = e;
+    }
+
+    if (!sharedMatches.length && !apiData.length) {
+      resultsEl.innerHTML = apiError
+        ? `<div style="font-size:11px; color:#f87171; padding:3px;">검색 오류: ${apiError?.message || '실패'}</div>`
+        : '<div style="font-size:11px; color:#f87171; padding:3px;">검색 결과 없음</div>';
+      return;
+    }
+
+    resultsEl.innerHTML = '';
+
+    sharedMatches.forEach(item => {
+      const dur = Math.round(Number(item.duration) || 210);
+      const row = document.createElement('div');
+      row.className = 'result-item';
+      row.innerHTML = `
+        <span class="result-title"><span class="badge-shared">공용</span>${item.title}</span>
+        <span class="result-meta">${item.artist || ''} · ${formatSec(dur)}</span>
+      `;
+      row.onclick = () => {
+        document.getElementById('durationSec').value = dur;
+        document.getElementById('rawLyrics').value = String(item.lyrics).trim();
+        const tEl = document.getElementById('adminSongTitle');
+        const aEl = document.getElementById('adminSongArtist');
+        if (tEl) tEl.value = item.title || '';
+        if (aEl) aEl.value = item.artist || '';
+        resultsEl.style.display = 'none';
+        prepareLyrics();
+      };
+      resultsEl.appendChild(row);
+    });
+
+    apiData.slice(0, 25).forEach(item => {
+      const bestText = item.syncedLyrics || item.plainLyrics || '';
+      const hasSync = Boolean(item.syncedLyrics);
+      const dur = Math.round(Number(item.duration) || 210);
+      const row = document.createElement('div');
+      row.className = 'result-item';
+      row.innerHTML = `
+        <span class="result-title">${hasSync ? '<span class="badge-sync">싱크</span>' : '<span class="badge-plain">일반</span>'}${item.trackName}</span>
+        <span class="result-meta">${item.artistName} · ${formatSec(dur)}</span>
+      `;
+      row.onclick = () => {
+        document.getElementById('durationSec').value = dur;
+        document.getElementById('rawLyrics').value = bestText.trim();
+        const tEl = document.getElementById('adminSongTitle');
+        const aEl = document.getElementById('adminSongArtist');
+        if (tEl) tEl.value = item.trackName || '';
+        if (aEl) aEl.value = item.artistName || '';
+        resultsEl.style.display = 'none';
+        prepareLyrics();
+      };
+      resultsEl.appendChild(row);
+    });
   }
 
-  async function prepareLyrics() {
+  function prepareLyrics() {
     if (document.activeElement && typeof document.activeElement.blur === 'function') {
       document.activeElement.blur();
     }
 
-    await resumeAudioContextIfNeeded();
     pauseTimer();
     stampHistory = [];
     manualJumpHoldUntil = 0;
@@ -1567,6 +1346,7 @@
     currentIndex = 0;
     hasStartedFloating = false;
     isFloatingLive = false;
+    isSongEnded = false;
 
     recalculateTimeline();
     updateElapsedDisplay();
@@ -1575,24 +1355,20 @@
     broadcast();
 
     if (!lyrics.length) {
-      stopSpeechRecognition();
       document.getElementById('autoStartInfo').textContent = '가사 없음';
       return;
     }
 
     if (isAdminMode) {
-      stopSpeechRecognition();
       document.getElementById('autoStartInfo').textContent = '관리자 모드 · Space로 찍기';
       return;
     }
 
-    startSpeechRecognitionForStart();
-    document.getElementById('autoStartInfo').textContent = '시작 대기 · 자동 진행 + 클릭 점프';
+    document.getElementById('autoStartInfo').textContent = '준비 완료 · Space 바를 누르면 시작됩니다';
   }
 
   function clearLyrics() {
     pauseTimer();
-    stopSpeechRecognition();
     stampHistory = [];
     manualJumpHoldUntil = 0;
     lyrics = [];
@@ -1602,8 +1378,9 @@
     currentIndex = 0;
     hasStartedFloating = false;
     isFloatingLive = false;
+    isSongEnded = false;
     document.getElementById('rawLyrics').value = '';
-    document.getElementById('autoStartInfo').textContent = '가사 적용 후 시작 · 구절 클릭 점프';
+    document.getElementById('autoStartInfo').textContent = '가사 적용 후 Space 바를 누르면 시작됩니다';
     renderList();
     updateElapsedDisplay();
     updateManualActionButtonLabel();
@@ -1618,8 +1395,12 @@
 
     lyrics.forEach((item, idx) => {
       const div = document.createElement('div');
-      const isHighlight = isAdminMode ? (idx === currentIndex) : (hasStartedFloating && idx === currentIndex);
-      const isNextHighlight = isAdminMode ? (idx === currentIndex + 1) : (hasStartedFloating && idx === currentIndex + 1);
+      const isHighlight = isAdminMode
+        ? (idx === currentIndex)
+        : (!isSongEnded && hasStartedFloating && idx === currentIndex);
+      const isNextHighlight = isAdminMode
+        ? (idx === currentIndex + 1)
+        : (!isSongEnded && hasStartedFloating && idx === currentIndex + 1);
 
       div.className = 'lyric-item' + (isHighlight ? ' active' : isNextHighlight ? ' next' : '');
       const hasStamp = item.baseSec !== null && item.baseSec !== undefined;
@@ -1644,7 +1425,7 @@
 
         hasStartedFloating = true;
         isFloatingLive = true;
-        stopSpeechRecognition();
+        isSongEnded = false;
         manualJumpHoldUntil = Date.now() + 2500;
         currentIndex = idx;
 
@@ -1668,7 +1449,8 @@
   }
 
   window.addEventListener('keydown', (e) => {
-    if (document.activeElement.tagName === 'TEXTAREA' || document.activeElement.tagName === 'INPUT') return;
+    const tag = document.activeElement?.tagName;
+    if (tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT') return;
     if (e.code === 'Space') {
       e.preventDefault();
       if (e.repeat) return;
@@ -1681,7 +1463,6 @@
   });
 
   loadSavedStyle();
-  loadStartTriggerSettings();
   loadAutoPopupSetting();
   updateLocalStylePreview();
   initAdminFromUrl();
@@ -1690,7 +1471,6 @@
   updateElapsedDisplay();
   refreshAdminJsonPreview();
   initPeer();
-  refreshMicDevices();
 </script>
 </body>
 </html>
