@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<title>플로팅 가사 컨트롤러 (내장 유튜브 플레이어 연동)</title>
+<title>플로팅 가사 컨트롤러 (1/4 뷰 · 자동 팝업 ON/OFF)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gaegu:wght@400;700&family=Hi+Melody&family=Jua&family=Nanum+Myeongjo:wght@400;700&family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;600;700;800&family=Sunflower:wght@500;700&display=swap" rel="stylesheet">
@@ -22,21 +22,21 @@
     font-size: 12px;
   }
   .left-workspace {
-    flex: 1.25;
+    flex: 1.3;
     display: flex;
     gap: 8px;
     min-width: 0;
     height: 100%;
   }
-  .right-youtube {
-    flex: 0.75;
+  .right-search {
+    flex: 0.7;
     display: flex;
     flex-direction: column;
     gap: 7px;
     background: #1f1f24;
     padding: 10px;
     border-radius: 10px;
-    min-width: 260px;
+    min-width: 240px;
     border: 1px solid #2e2e36;
     height: 100%;
     overflow-y: auto;
@@ -136,18 +136,15 @@
   .lyric-item.active .stamped-tag { background: rgba(17, 17, 17, 0.16); color: #111; }
   .est-time { font-size: 10px; font-variant-numeric: tabular-nums; opacity: 0.85; flex-shrink: 0; }
 
-  .yt-box { background: #141417; padding: 8px; border-radius: 7px; border: 1px solid #32323c; display: flex; flex-direction: column; gap: 6px; }
-  .yt-player-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #0b0b0e; border-radius: 7px; overflow: hidden; border: 1px solid #2b2b34; }
-  .yt-player-frame iframe { width: 100%; height: 100%; border: 0; }
-  .yt-placeholder { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 10px; color: #a1a1aa; font-size: 11px; gap: 4px; }
-  .yt-note { font-size: 10.5px; color: #a1a1aa; line-height: 1.4; }
+  .yt-box { background: #141417; padding: 8px; border-radius: 7px; border: 1px solid #32323c; display: flex; flex-direction: column; gap: 7px; }
+  .yt-note { font-size: 10.5px; color: #a1a1aa; line-height: 1.45; }
 
   @media (max-width: 1400px) {
     body { height: auto; min-height: 100vh; overflow: auto; flex-direction: column; padding: 6px; gap: 6px; }
     .left-workspace { flex-direction: column; height: auto; gap: 6px; }
     .panel { height: auto; max-height: none; overflow: visible; padding: 8px; }
     .lyric-list { max-height: 220px; overflow-y: auto; }
-    .right-youtube { min-width: 0; height: auto; overflow: visible; padding: 8px; }
+    .right-search { min-width: 0; height: auto; overflow: visible; padding: 8px; }
   }
 </style>
 </head>
@@ -325,11 +322,14 @@
   </div>
 </div>
 
-<!-- 오른쪽: 내 사이트 내장 유튜브 플레이어 & 가사 자동 검색 연동 -->
-<div class="right-youtube">
+<!-- 오른쪽: 유튜브 우선 구글 검색 & 자동 팝업 ON/OFF -->
+<div class="right-search">
   <div class="row" style="justify-content:space-between;">
-    <h3>▶ 내장 유튜브 플레이어</h3>
-    <span style="font-size:10px; color:#34d399; font-weight:700;">IN-PAGE</span>
+    <h3>🔎 유튜브 우선 검색</h3>
+    <label style="display:flex; align-items:center; gap:4px; cursor:pointer; font-size:11px; color:#facc15; font-weight:700;">
+      <input type="checkbox" id="autoPopupCheck" checked onchange="saveAutoPopupSetting()">
+      자동 팝업
+    </label>
   </div>
 
   <div class="yt-box">
@@ -337,34 +337,24 @@
       <input
         type="text"
         id="ytSearchInput"
-        placeholder="곡/가수 입력 → 왼쪽 가사 자동 검색"
+        placeholder="검색어 입력 → 가사 연동 + 자동 팝업"
         style="flex:1;"
-        oninput="onYtSearchInputChange()"
-        onkeydown="if(event.key==='Enter') syncYtQueryToLyricsSearch()"
+        oninput="onSearchInputChange()"
+        onkeydown="if(event.key==='Enter') runSearchAndOptionalPopup(true)"
       >
-      <button class="search-btn" onclick="syncYtQueryToLyricsSearch()">가사 찾기</button>
+      <button class="yt-btn" onclick="runSearchAndOptionalPopup(true)">검색</button>
     </div>
 
-    <div class="row">
-      <input
-        type="text"
-        id="ytVideoUrlInput"
-        placeholder="유튜브 영상 URL 또는 ID 붙여넣기"
-        style="flex:1;"
-        onkeydown="if(event.key==='Enter') loadYoutubeEmbedFromInput()"
-      >
-      <button class="yt-btn" onclick="loadYoutubeEmbedFromInput()">바로 재생</button>
-    </div>
-
-    <div class="yt-player-frame" id="ytPlayerContainer">
-      <div class="yt-placeholder" id="ytPlaceholder">
-        <div style="font-weight:700; color:#e4e4e7;">팝업 없이 이 화면 안에서 바로 재생돼요</div>
-        <div>유튜브 URL/ID를 넣고 [바로 재생]을 누르세요</div>
-      </div>
+    <div class="row" style="justify-content:space-between;">
+      <label style="display:flex; align-items:center; gap:4px; cursor:pointer; font-size:10.5px; color:#d4d4d8;">
+        <input type="checkbox" id="preferWatchVideoCheck" checked>
+        유튜브 영상(`watch`) 우선
+      </label>
+      <button class="time-btn" onclick="openGoogleYoutubeSearchPopup()">수동 팝업</button>
     </div>
 
     <div class="yt-note">
-      * 팝업 창을 열지 않고 사이트 내부 플레이어에서 재생하며, 검색어 입력 시 왼쪽 가사 검색창이 함께 연동됩니다.
+      * <strong>자동 팝업</strong>이 켜져 있으면 검색 시 단일 팝업 창으로 유튜브 우선 구글 검색 결과가 바로 뜨고, 끄면 왼쪽 가사 검색만 실행돼요.
     </div>
   </div>
 </div>
@@ -376,7 +366,9 @@
   const MIC_THRESHOLD_STORAGE_KEY = 'floating_lyrics_mic_threshold_v1';
   const MIC_AUTOSTART_STORAGE_KEY = 'floating_lyrics_mic_autostart_v1';
   const STT_START_STORAGE_KEY = 'floating_lyrics_stt_start_v1';
+  const AUTO_POPUP_STORAGE_KEY = 'floating_lyrics_auto_popup_v1';
   const SHARED_SONGS_URL = './songs.json';
+  const YT_POPUP_WINDOW_NAME = 'floating_lyrics_yt_search_popup';
   const DEFAULT_OFFSET_SEC = 0;
   const MIC_START_REQUIRED_FRAMES = 8;
 
@@ -426,9 +418,25 @@
   let elapsedSec = 0;
   let syncOffsetSec = DEFAULT_OFFSET_SEC;
 
-  let ytSyncDebounceTimer = null;
+  let searchSyncDebounceTimer = null;
+  let ytPopupWindow = null;
 
   const mrPlayer = document.getElementById('mrAudioPlayer');
+
+  function loadAutoPopupSetting() {
+    const saved = localStorage.getItem(AUTO_POPUP_STORAGE_KEY);
+    const check = document.getElementById('autoPopupCheck');
+    if (check && saved !== null) {
+      check.checked = saved === '1';
+    }
+  }
+
+  function saveAutoPopupSetting() {
+    const check = document.getElementById('autoPopupCheck');
+    if (check) {
+      localStorage.setItem(AUTO_POPUP_STORAGE_KEY, check.checked ? '1' : '0');
+    }
+  }
 
   function cleanSongQueryForLyrics(rawQuery) {
     return String(rawQuery || '')
@@ -438,7 +446,56 @@
       .trim();
   }
 
-  function onYtSearchInputChange() {
+  function buildYoutubeFirstGoogleUrl(query) {
+    const preferWatch = document.getElementById('preferWatchVideoCheck')?.checked !== false;
+    const prefix = preferWatch ? 'site:youtube.com/watch ' : 'site:youtube.com ';
+    const finalQuery = query ? `${prefix}${query}` : 'site:youtube.com/watch';
+    return `https://www.google.com/search?q=${encodeURIComponent(finalQuery)}`;
+  }
+
+  function openGoogleYoutubeSearchPopup() {
+    const raw = document.getElementById('ytSearchInput').value.trim();
+    const cleaned = cleanSongQueryForLyrics(raw) || raw;
+    const targetUrl = buildYoutubeFirstGoogleUrl(cleaned);
+
+    if (ytPopupWindow && !ytPopupWindow.closed) {
+      try {
+        ytPopupWindow.location.href = targetUrl;
+        ytPopupWindow.focus();
+        return;
+      } catch (e) {}
+    }
+
+    const popupFeatures = 'popup=yes,width=960,height=720,left=100,top=80,resizable=yes,scrollbars=yes';
+    ytPopupWindow = window.open(targetUrl, YT_POPUP_WINDOW_NAME, popupFeatures);
+
+    if (!ytPopupWindow) {
+      alert('브라우저 팝업 차단이 켜져 있어요! 주소창에서 이 사이트의 팝업을 허용해 주세요.');
+      return;
+    }
+
+    try {
+      ytPopupWindow.focus();
+    } catch (e) {}
+  }
+
+  function runSearchAndOptionalPopup(forcePopup = false) {
+    const raw = document.getElementById('ytSearchInput').value.trim();
+    const cleaned = cleanSongQueryForLyrics(raw) || raw;
+    const queryInput = document.getElementById('songQuery');
+
+    if (queryInput && cleaned) {
+      queryInput.value = cleaned;
+      searchLyrics();
+    }
+
+    const autoPopupEnabled = document.getElementById('autoPopupCheck')?.checked !== false;
+    if (forcePopup || autoPopupEnabled) {
+      openGoogleYoutubeSearchPopup();
+    }
+  }
+
+  function onSearchInputChange() {
     const raw = document.getElementById('ytSearchInput').value.trim();
     if (!raw) return;
 
@@ -448,73 +505,12 @@
       queryInput.value = cleaned;
     }
 
-    clearTimeout(ytSyncDebounceTimer);
-    ytSyncDebounceTimer = setTimeout(() => {
+    clearTimeout(searchSyncDebounceTimer);
+    searchSyncDebounceTimer = setTimeout(() => {
       if (cleaned.length >= 2) {
         searchLyrics();
       }
     }, 550);
-  }
-
-  function syncYtQueryToLyricsSearch() {
-    const raw = document.getElementById('ytSearchInput').value.trim();
-    if (!raw) return;
-    const cleaned = cleanSongQueryForLyrics(raw);
-    const queryInput = document.getElementById('songQuery');
-    if (queryInput) {
-      queryInput.value = cleaned || raw;
-    }
-    searchLyrics();
-  }
-
-  function extractYoutubeVideoId(input) {
-    const val = String(input || '').trim();
-    if (!val) return '';
-    if (/^[a-zA-Z0-9_-]{11}$/.test(val)) return val;
-
-    try {
-      const url = new URL(val.startsWith('http') ? val : `https://${val}`);
-      if (url.hostname.includes('youtu.be')) {
-        const id = url.pathname.replace('/', '').split('/')[0];
-        if (/^[a-zA-Z0-9_-]{11}$/.test(id)) return id;
-      }
-      const vParam = url.searchParams.get('v');
-      if (vParam && /^[a-zA-Z0-9_-]{11}$/.test(vParam)) return vParam;
-
-      const parts = url.pathname.split('/');
-      const embedIdx = parts.findIndex(p => p === 'embed' || p === 'shorts' || p === 'live');
-      if (embedIdx !== -1 && parts[embedIdx + 1] && /^[a-zA-Z0-9_-]{11}$/.test(parts[embedIdx + 1])) {
-        return parts[embedIdx + 1];
-      }
-    } catch (e) {}
-
-    const match = val.match(/(?:v=|\/)([a-zA-Z0-9_-]{11})(?:[?&/]|$)/);
-    return match ? match[1] : '';
-  }
-
-  function loadYoutubeEmbedFromInput() {
-    const rawUrl = document.getElementById('ytVideoUrlInput').value.trim();
-    const videoId = extractYoutubeVideoId(rawUrl);
-    const container = document.getElementById('ytPlayerContainer');
-    if (!container) return;
-
-    if (!videoId) {
-      container.innerHTML = `
-        <div class="yt-placeholder">
-          <div style="font-weight:700; color:#f87171;">유효한 유튜브 URL/ID가 아니에요</div>
-          <div>예: youtu.be/영상ID 또는 11자리 ID</div>
-        </div>
-      `;
-      return;
-    }
-
-    container.innerHTML = `
-      <iframe
-        src="https://www.youtube.com/embed/${encodeURIComponent(videoId)}?autoplay=1&rel=0"
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-        allowfullscreen
-      ></iframe>
-    `;
   }
 
   function loadStartTriggerSettings() {
@@ -1687,6 +1683,7 @@
 
   loadSavedStyle();
   loadStartTriggerSettings();
+  loadAutoPopupSetting();
   updateLocalStylePreview();
   initAdminFromUrl();
   updateManualActionButtonLabel();
