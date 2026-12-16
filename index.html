@@ -2,20 +2,23 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<title>플로팅 가사 컨트롤러 (자동 넘김 + 클릭 구절 점프 · STT/마이크/Space 시작)</title>
+<title>플로팅 가사 컨트롤러 + 유튜브 검색 연동 스튜디오</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gaegu:wght@400;700&family=Hi+Melody&family=Jua&family=Nanum+Myeongjo:wght@400;700&family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;600;700;800&family=Sunflower:wght@500;700&display=swap" rel="stylesheet">
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
-  body { font-family: 'Noto Sans KR', sans-serif; background: #141417; color: #f4f4f5; margin: 0; padding: 16px; display: flex; gap: 16px; height: 100vh; box-sizing: border-box; }
-  .panel { flex: 1; display: flex; flex-direction: column; gap: 9px; background: #1f1f24; padding: 16px; border-radius: 12px; min-width: 0; border: 1px solid #2e2e36; overflow-y: auto; }
-  textarea { flex: 1; min-height: 120px; background: #141417; color: #fff; border: 1px solid #32323c; border-radius: 8px; padding: 11px; font-size: 13.5px; line-height: 1.65; resize: none; font-family: ui-monospace, SFMono-Regular, Menlo, 'Noto Sans KR', monospace; }
+  * { box-sizing: border-box; }
+  body { font-family: 'Noto Sans KR', sans-serif; background: #141417; color: #f4f4f5; margin: 0; padding: 14px; display: flex; gap: 14px; height: 100vh; overflow: hidden; }
+  .left-workspace { flex: 1.15; display: flex; gap: 12px; min-width: 0; height: 100%; }
+  .right-youtube { flex: 0.85; display: flex; flex-direction: column; gap: 10px; background: #1f1f24; padding: 14px; border-radius: 12px; min-width: 340px; border: 1px solid #2e2e36; height: 100%; overflow-y: auto; }
+  .panel { flex: 1; display: flex; flex-direction: column; gap: 8px; background: #1f1f24; padding: 14px; border-radius: 12px; min-width: 0; border: 1px solid #2e2e36; overflow-y: auto; height: 100%; }
+  textarea { flex: 1; min-height: 105px; background: #141417; color: #fff; border: 1px solid #32323c; border-radius: 8px; padding: 10px; font-size: 13px; line-height: 1.6; resize: none; font-family: ui-monospace, SFMono-Regular, Menlo, 'Noto Sans KR', monospace; }
   .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-  input, select { background: #141417; color: #fff; border: 1px solid #32323c; padding: 6px 9px; border-radius: 8px; font-size: 13px; }
-  input[type="color"] { padding: 2px 4px; width: 40px; height: 30px; cursor: pointer; }
+  input, select { background: #141417; color: #fff; border: 1px solid #32323c; padding: 6px 9px; border-radius: 8px; font-size: 12.5px; }
+  input[type="color"] { padding: 2px 4px; width: 38px; height: 28px; cursor: pointer; }
   input[type="range"] { padding: 0; accent-color: #22c55e; cursor: pointer; }
-  button { padding: 7px 11px; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; background: #3b82f6; color: #fff; font-size: 12.5px; white-space: nowrap; }
+  button { padding: 7px 10px; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; background: #3b82f6; color: #fff; font-size: 12px; white-space: nowrap; }
   button:hover { filter: brightness(1.08); }
   button.copy { background: #10b981; }
   button.search-btn { background: #8b5cf6; }
@@ -23,11 +26,12 @@
   button.clear-btn { background: #3f3f46; }
   button.time-btn { background: #27272e; border: 1px solid #3f3f46; }
   button.stamp-btn { background: #f59e0b; color: #111; }
+  button.yt-btn { background: #ef4444; color: #fff; }
   button.admin-btn { background: #27272e; border: 1px solid #52525b; color: #e4e4e7; }
   button.admin-btn.active { background: #ec4899; border-color: #f472b6; color: #fff; }
 
-  .search-box { background: #141417; padding: 9px; border-radius: 8px; border: 1px solid #32323c; display: flex; flex-direction: column; gap: 7px; }
-  .search-results { max-height: 210px; overflow-y: auto; display: none; flex-direction: column; gap: 5px; padding-right: 4px; }
+  .search-box { background: #141417; padding: 8px; border-radius: 8px; border: 1px solid #32323c; display: flex; flex-direction: column; gap: 6px; }
+  .search-results { max-height: 185px; overflow-y: auto; display: none; flex-direction: column; gap: 5px; padding-right: 4px; }
   .result-item { padding: 7px 10px; background: #1f1f24; border-radius: 6px; font-size: 12px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .result-item:hover { background: #2d2d36; }
   .result-title { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -36,207 +40,274 @@
   .badge-plain { background: #3f3f46; color: #e4e4e7; font-weight: 700; padding: 2px 5px; border-radius: 4px; font-size: 10px; margin-right: 5px; }
   .badge-shared { background: #0ea5e9; color: #111; font-weight: 800; padding: 2px 5px; border-radius: 4px; font-size: 10px; margin-right: 5px; }
 
-  .bar-box { background: #141417; padding: 8px 11px; border-radius: 8px; border: 1px solid #32323c; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
-  .time-badge { font-variant-numeric: tabular-nums; font-weight: 800; color: #facc15; font-size: 14px; }
-  .meter-wrap { position: relative; width: 110px; height: 10px; background: #27272e; border-radius: 999px; overflow: hidden; display: inline-block; vertical-align: middle; }
+  .bar-box { background: #141417; padding: 8px 10px; border-radius: 8px; border: 1px solid #32323c; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+  .time-badge { font-variant-numeric: tabular-nums; font-weight: 800; color: #facc15; font-size: 13.5px; }
+  .meter-wrap { position: relative; width: 96px; height: 10px; background: #27272e; border-radius: 999px; overflow: hidden; display: inline-block; vertical-align: middle; }
   .meter-fill { height: 100%; width: 0%; background: #22c55e; transition: width 0.06s linear, background-color 0.12s ease; }
   .meter-threshold-mark { position: absolute; top: 0; bottom: 0; width: 2px; background: #facc15; left: 25%; pointer-events: none; }
 
-  .audio-box { background: #141417; padding: 8px 11px; border-radius: 8px; border: 1px solid #32323c; display: flex; flex-direction: column; gap: 6px; }
-  audio { width: 100%; height: 32px; border-radius: 6px; }
+  .audio-box { background: #141417; padding: 8px 10px; border-radius: 8px; border: 1px solid #32323c; display: flex; flex-direction: column; gap: 6px; }
+  audio { width: 100%; height: 30px; border-radius: 6px; }
 
-  .admin-box { display: none; flex-direction: column; gap: 8px; background: #221723; border: 1px solid #831843; padding: 10px 12px; border-radius: 10px; }
+  .admin-box { display: none; flex-direction: column; gap: 7px; background: #221723; border: 1px solid #831843; padding: 9px 11px; border-radius: 10px; }
   .admin-box.active { display: flex; }
-  .admin-title { font-size: 12.5px; font-weight: 800; color: #f472b6; display: flex; justify-content: space-between; align-items: center; }
-  .admin-json-preview { background: #111115; color: #d4d4d8; border: 1px solid #3f3f46; border-radius: 8px; padding: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; max-height: 120px; overflow: auto; white-space: pre; }
+  .admin-title { font-size: 12px; font-weight: 800; color: #f472b6; display: flex; justify-content: space-between; align-items: center; }
+  .admin-json-preview { background: #111115; color: #d4d4d8; border: 1px solid #3f3f46; border-radius: 8px; padding: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; max-height: 110px; overflow: auto; white-space: pre; }
 
-  .status-box { background: #141417; padding: 9px 11px; border-radius: 8px; font-size: 12px; border-left: 4px solid #facc15; line-height: 1.5; }
+  .status-box { background: #141417; padding: 8px 10px; border-radius: 8px; font-size: 11.5px; border-left: 4px solid #facc15; line-height: 1.45; }
   .lyric-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; padding-right: 4px; }
-  .lyric-item { padding: 8px 11px; border-radius: 8px; background: #141417; cursor: pointer; opacity: 0.65; font-size: 13.5px; transition: background-color 0.12s, opacity 0.12s; display: flex; justify-content: space-between; align-items: center; gap: 10px; user-select: none; }
+  .lyric-item { padding: 7px 10px; border-radius: 8px; background: #141417; cursor: pointer; opacity: 0.65; font-size: 13px; transition: background-color 0.12s, opacity 0.12s; display: flex; justify-content: space-between; align-items: center; gap: 8px; user-select: none; }
   .lyric-item:hover { opacity: 0.95; background: #23232a; }
   .lyric-item.active { opacity: 1; background: #facc15; color: #111; font-weight: 800; }
   .lyric-item.next { opacity: 0.9; border: 1px solid rgba(250, 204, 21, 0.55); }
   .stamped-tag { font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 6px; border-radius: 5px; background: rgba(16, 185, 129, 0.18); color: #34d399; font-weight: 700; margin-right: 6px; }
   .lyric-item.active .stamped-tag { background: rgba(17, 17, 17, 0.16); color: #111; }
   .est-time { font-size: 11px; font-variant-numeric: tabular-nums; opacity: 0.85; flex-shrink: 0; }
+
+  .yt-box { background: #141417; padding: 10px; border-radius: 8px; border: 1px solid #32323c; display: flex; flex-direction: column; gap: 8px; }
+  .yt-player-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #0b0b0e; border-radius: 8px; overflow: hidden; border: 1px solid #2b2b34; }
+  .yt-player-frame iframe { width: 100%; height: 100%; border: 0; }
+  .yt-placeholder { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 16px; color: #a1a1aa; font-size: 12px; gap: 6px; }
+  .yt-note { font-size: 11px; color: #a1a1aa; line-height: 1.45; }
+
+  @media (max-width: 1180px) {
+    body { flex-direction: column; height: auto; overflow: auto; }
+    .left-workspace { flex-direction: column; height: auto; }
+    .panel { height: auto; max-height: 540px; }
+    .right-youtube { min-width: 0; height: auto; }
+  }
 </style>
 </head>
 <body>
 
-<div class="panel">
-  <div class="row" style="justify-content:space-between;">
-    <h3 style="margin:0;">1. 가사 · 음원(MR) · 스타일</h3>
-    <div class="row">
-      <button class="admin-btn" id="adminToggleBtn" onclick="toggleAdminMode()">🛠 관리자 모드</button>
-      <span style="font-size:11px; color:#a1a1aa;">방 ID: <strong id="roomIdBadge" style="color:#38bdf8;">-</strong></span>
-    </div>
-  </div>
-
-  <!-- 관리자 모드 패널 -->
-  <div class="admin-box" id="adminPanel">
-    <div class="admin-title">
-      <span>🛠 싱크 제작 관리자 스튜디오 (자동 넘김 OFF · Space로 00:00:00 기록)</span>
-      <span style="font-size:11px; color:#f9a8d4;">진행: <strong id="stampProgressBadge">0 / 0</strong></span>
-    </div>
-    <div class="row">
-      <input type="text" id="adminSongTitle" placeholder="곡 제목 (songs.json용)" style="flex:1; min-width:120px;" oninput="refreshAdminJsonPreview()">
-      <input type="text" id="adminSongArtist" placeholder="가수 (songs.json용)" style="flex:1; min-width:110px;" oninput="refreshAdminJsonPreview()">
-      <select id="adminTimeFormat" onchange="onAdminFormatChange()">
-        <option value="colon00" selected>00:00:00 (00형식)</option>
-        <option value="bracket00">[00:00:00] 괄호 00형식</option>
-        <option value="lrc">[MM:SS.ms] LRC 표준</option>
-      </select>
-    </div>
-    <div class="row">
-      <button class="stamp-btn" onclick="stampCurrentLineNow()">⏱ 지금 시간 찍기 (Space)</button>
-      <button class="time-btn" onclick="undoLastStamp()">↩ 방금 찍은 시간 취소</button>
-      <button class="clear-btn" onclick="clearAllStamps()">초기화(시간 제거)</button>
-      <button class="copy" onclick="copySongsJsonSnippet()">📋 songs.json 항목 복사</button>
-    </div>
-    <div class="admin-json-preview" id="adminJsonPreview">[]</div>
-  </div>
-
-  <!-- 검색 & GitHub 공용 songs.json 목록 -->
-  <div class="search-box">
-    <div class="row">
-      <input type="text" id="songQuery" placeholder="곡 제목 또는 가수 검색 (예: 등대 하현상, Lemon)" style="flex:1;" onkeydown="if(event.key==='Enter') searchLyrics()">
-      <button class="search-btn" onclick="searchLyrics()">🔍 검색</button>
-      <button class="shared-btn" onclick="loadSharedSongs(true)">🌐 공용 곡 목록 (<span id="sharedCountBadge">0</span>)</button>
-    </div>
-    <div class="search-results" id="searchResults"></div>
-  </div>
-
-  <!-- 직접 음원(MR) 파일 불러오기 & 플레이어 -->
-  <div class="audio-box">
+<div class="left-workspace">
+  <div class="panel">
     <div class="row" style="justify-content:space-between;">
+      <h3 style="margin:0; font-size:15px;">1. 가사 · 음원(MR) · 스타일</h3>
       <div class="row">
-        <label style="background:#27272e; border:1px solid #3f3f46; padding:5px 9px; border-radius:7px; cursor:pointer; font-size:12px; font-weight:700;">
-          🎵 음원(MR) 파일 열기
-          <input type="file" id="audioFileInput" accept="audio/*" style="display:none;" onchange="loadLocalAudioFile(event)">
-        </label>
-        <span id="audioFileName" style="font-size:11.5px; color:#a1a1aa; max-width:210px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">선택된 음원 없음 (유튜브/타이머 모드)</span>
+        <button class="admin-btn" id="adminToggleBtn" onclick="toggleAdminMode()">🛠 관리자 모드</button>
+        <span style="font-size:11px; color:#a1a1aa;">방 ID: <strong id="roomIdBadge" style="color:#38bdf8;">-</strong></span>
       </div>
-      <button class="clear-btn" id="unloadAudioBtn" style="display:none; padding:4px 8px; font-size:11px;" onclick="unloadLocalAudio()">음원 해제</button>
     </div>
-    <audio id="mrAudioPlayer" controls style="display:none;"></audio>
-  </div>
 
-  <!-- 마이크 선택 + 실시간 입력 레벨(%) + STT/볼륨 첫 시작 설정 -->
-  <div class="bar-box" style="flex-direction:column; align-items:stretch; gap:7px;">
-    <div class="row" style="width:100%; justify-content:space-between;">
-      <div class="row" style="flex:1; min-width:0;">
-        <span style="font-size:12px; color:#a1a1aa;">마이크</span>
-        <select id="micSelect" style="flex:1; max-width:230px;" onchange="switchMicDevice()">
-          <option value="">기본 마이크</option>
+    <!-- 관리자 모드 패널 -->
+    <div class="admin-box" id="adminPanel">
+      <div class="admin-title">
+        <span>🛠 싱크 제작 관리자 스튜디오</span>
+        <span style="font-size:11px; color:#f9a8d4;">진행: <strong id="stampProgressBadge">0 / 0</strong></span>
+      </div>
+      <div class="row">
+        <input type="text" id="adminSongTitle" placeholder="곡 제목 (songs.json용)" style="flex:1; min-width:110px;" oninput="refreshAdminJsonPreview()">
+        <input type="text" id="adminSongArtist" placeholder="가수 (songs.json용)" style="flex:1; min-width:100px;" oninput="refreshAdminJsonPreview()">
+        <select id="adminTimeFormat" onchange="onAdminFormatChange()">
+          <option value="colon00" selected>00:00:00</option>
+          <option value="bracket00">[00:00:00]</option>
+          <option value="lrc">[MM:SS.ms]</option>
         </select>
-        <button class="time-btn" onclick="refreshMicDevices()" title="마이크 목록 새로고침">↻</button>
       </div>
       <div class="row">
-        <span style="font-size:11px; color:#a1a1aa;">입력</span>
-        <span class="meter-wrap">
-          <span class="meter-fill" id="micMeter"></span>
-          <span class="meter-threshold-mark" id="micThresholdMark"></span>
-        </span>
-        <span id="micLevelText" style="font-size:11px; font-variant-numeric:tabular-nums; color:#22c55e; min-width:34px; text-align:right; font-weight:700;">0%</span>
+        <button class="stamp-btn" onclick="stampCurrentLineNow()">⏱ 시간 찍기 (Space)</button>
+        <button class="time-btn" onclick="undoLastStamp()">↩ 취소</button>
+        <button class="clear-btn" onclick="clearAllStamps()">초기화</button>
+        <button class="copy" onclick="copySongsJsonSnippet()">📋 JSON 복사</button>
+      </div>
+      <div class="admin-json-preview" id="adminJsonPreview">[]</div>
+    </div>
+
+    <!-- 검색 & GitHub 공용 songs.json 목록 -->
+    <div class="search-box">
+      <div class="row">
+        <input type="text" id="songQuery" placeholder="곡 제목 또는 가수 검색 (유튜브 검색과 자동 연동)" style="flex:1;" onkeydown="if(event.key==='Enter') searchLyrics()">
+        <button class="search-btn" onclick="searchLyrics()">🔍 가사 검색</button>
+        <button class="shared-btn" onclick="loadSharedSongs(true)">🌐 공용 (<span id="sharedCountBadge">0</span>)</button>
+      </div>
+      <div class="search-results" id="searchResults"></div>
+    </div>
+
+    <!-- 직접 음원(MR) 파일 불러오기 & 플레이어 -->
+    <div class="audio-box">
+      <div class="row" style="justify-content:space-between;">
+        <div class="row">
+          <label style="background:#27272e; border:1px solid #3f3f46; padding:5px 8px; border-radius:7px; cursor:pointer; font-size:11.5px; font-weight:700;">
+            🎵 음원(MR) 열기
+            <input type="file" id="audioFileInput" accept="audio/*" style="display:none;" onchange="loadLocalAudioFile(event)">
+          </label>
+          <span id="audioFileName" style="font-size:11px; color:#a1a1aa; max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">선택된 음원 없음</span>
+        </div>
+        <button class="clear-btn" id="unloadAudioBtn" style="display:none; padding:4px 8px; font-size:11px;" onclick="unloadLocalAudio()">해제</button>
+      </div>
+      <audio id="mrAudioPlayer" controls style="display:none;"></audio>
+    </div>
+
+    <!-- 마이크 선택 + 실시간 입력 레벨(%) + STT/볼륨 첫 시작 설정 -->
+    <div class="bar-box" style="flex-direction:column; align-items:stretch; gap:6px;">
+      <div class="row" style="width:100%; justify-content:space-between;">
+        <div class="row" style="flex:1; min-width:0;">
+          <span style="font-size:11.5px; color:#a1a1aa;">마이크</span>
+          <select id="micSelect" style="flex:1; max-width:190px;" onchange="switchMicDevice()">
+            <option value="">기본 마이크</option>
+          </select>
+          <button class="time-btn" onclick="refreshMicDevices()" title="마이크 새로고침">↻</button>
+        </div>
+        <div class="row">
+          <span style="font-size:11px; color:#a1a1aa;">입력</span>
+          <span class="meter-wrap">
+            <span class="meter-fill" id="micMeter"></span>
+            <span class="meter-threshold-mark" id="micThresholdMark"></span>
+          </span>
+          <span id="micLevelText" style="font-size:11px; font-variant-numeric:tabular-nums; color:#22c55e; min-width:32px; text-align:right; font-weight:700;">0%</span>
+        </div>
+      </div>
+
+      <div class="row" style="width:100%; justify-content:space-between; border-top:1px solid #27272e; padding-top:6px;">
+        <div class="row">
+          <label style="display:flex; align-items:center; gap:4px; cursor:pointer; font-size:11.5px;">
+            <input type="checkbox" id="sttStartCheck" checked onchange="saveStartTriggerSettings()">
+            STT 시작
+          </label>
+          <label style="display:flex; align-items:center; gap:4px; cursor:pointer; font-size:11.5px;">
+            <input type="checkbox" id="micAutoStartCheck" checked onchange="saveStartTriggerSettings()">
+            소리 시작
+          </label>
+        </div>
+        <div class="row">
+          <span style="font-size:11px; color:#a1a1aa;">기준</span>
+          <input type="range" id="micThresholdSlider" min="5" max="90" value="25" style="width:65px;" oninput="syncMicThresholdFromSlider()">
+          <input type="number" id="micThresholdInput" min="5" max="90" value="25" style="width:42px; padding:2px 4px; font-size:11.5px; text-align:right;" onchange="syncMicThresholdFromInput()">
+          <span style="font-size:11px; color:#a1a1aa;">%</span>
+        </div>
+      </div>
+      <div style="font-size:11px; color:#a1a1aa;">STT: <strong id="sttStatusBadge" style="color:#38bdf8;">대기 중</strong></div>
+    </div>
+
+    <!-- 폰트 / 크기 / 색상 설정 -->
+    <div class="bar-box">
+      <div class="row">
+        <span style="font-size:11.5px; color:#a1a1aa;">폰트</span>
+        <select id="fontSelect" onchange="saveAndBroadcastStyle()">
+          <optgroup label="깔끔한 고딕·명조">
+            <option value="'Noto Sans KR', sans-serif">모던 고딕 (Noto Sans KR)</option>
+            <option value="'Nanum Myeongjo', serif">감성 명조체 (나눔명조)</option>
+          </optgroup>
+          <optgroup label="감성 손글씨">
+            <option value="'Gaegu', cursive">개구쟁이 손글씨 (Gaegu)</option>
+            <option value="'Hi Melody', cursive">하이멜로디 손글씨</option>
+            <option value="'Nanum Pen Script', cursive">나눔손글씨 펜</option>
+          </optgroup>
+          <optgroup label="귀엽고 굵은 제목체">
+            <option value="'Jua', sans-serif">둥근 주아체 (Jua)</option>
+            <option value="'Sunflower', sans-serif">해바라기체 (Sunflower)</option>
+            <option value="'Do Hyeon', sans-serif">도현체 (Do Hyeon)</option>
+            <option value="'Black Han Sans', sans-serif">굵은 블랙한산스</option>
+          </optgroup>
+          <optgroup label="로컬·시스템">
+            <option value="'Malgun Gothic', '맑은 고딕', sans-serif">맑은 고딕</option>
+            <option value="sans-serif">시스템 기본</option>
+          </optgroup>
+        </select>
+
+        <span style="font-size:11.5px; color:#a1a1aa;">크기</span>
+        <input type="number" id="fontSizeInput" value="40" min="20" max="90" style="width:48px; padding:3px 5px;" onchange="saveAndBroadcastStyle()">px
+
+        <span style="font-size:11.5px; color:#a1a1aa;">색상</span>
+        <input type="color" id="fontColorInput" value="#ffffff" onchange="saveAndBroadcastStyle()">
       </div>
     </div>
 
-    <div class="row" style="width:100%; justify-content:space-between; border-top:1px solid #27272e; padding-top:6px;">
+    <!-- 폰트 실시간 미리보기 -->
+    <div class="bar-box" id="stylePreviewBox" style="justify-content:center; min-height:38px;">
+      <span id="stylePreviewSample" style="font-size:18px; font-weight:700;">폰트 미리보기 — 가나다라마바사 ABC 123 ♪</span>
+    </div>
+
+    <!-- 타이머 및 싱크 바 -->
+    <div class="bar-box">
       <div class="row">
-        <label style="display:flex; align-items:center; gap:5px; cursor:pointer; font-size:12px;">
-          <input type="checkbox" id="sttStartCheck" checked onchange="saveStartTriggerSettings()">
-          STT 음성 첫 시작
+        <button class="time-btn" id="playBtn" onclick="togglePlayOrTimer()">▶ 재생</button>
+        <button class="time-btn" onclick="resetPlayback()">↺ 0초</button>
+        <button class="time-btn" onclick="shiftOffset(-1)">-1s</button>
+        <button class="time-btn" onclick="shiftOffset(1)">+1s</button>
+        <label style="display:flex; align-items:center; gap:3px; cursor:pointer; font-size:11.5px;">
+          <input type="checkbox" id="autoTimeCheck" checked> 자동 넘김
         </label>
-        <label style="display:flex; align-items:center; gap:5px; cursor:pointer; font-size:12px;">
-          <input type="checkbox" id="micAutoStartCheck" checked onchange="saveStartTriggerSettings()">
-          마이크 소리 첫 시작
-        </label>
       </div>
-      <div class="row">
-        <span style="font-size:11.5px; color:#a1a1aa;">소리 기준</span>
-        <input type="range" id="micThresholdSlider" min="5" max="90" value="25" style="width:80px;" oninput="syncMicThresholdFromSlider()">
-        <input type="number" id="micThresholdInput" min="5" max="90" value="25" style="width:46px; padding:3px 5px; font-size:12px; text-align:right;" onchange="syncMicThresholdFromInput()">
-        <span style="font-size:11.5px; color:#a1a1aa;">%</span>
+      <div>
+        경과 <span class="time-badge" id="elapsedDisplay">00:00</span> /
+        길이 <input type="number" id="durationSec" value="210" min="30" max="900" style="width:48px; padding:3px 5px;" onchange="recalculateTimeline()">초
+        <span style="color:#a1a1aa; font-size:11px;">(<span id="offsetDisplay">-2</span>s)</span>
       </div>
     </div>
-    <div style="font-size:11px; color:#a1a1aa;">STT 상태: <strong id="sttStatusBadge" style="color:#38bdf8;">대기 중</strong></div>
-  </div>
 
-  <!-- 폰트 / 크기 / 색상 설정 -->
-  <div class="bar-box">
+    <textarea id="rawLyrics" placeholder="가사를 한 줄씩 쭉 적어둔 뒤 [가사 적용]을 누르세요. 자동 넘김으로 진행되며, 구절을 클릭하면 해당 구절로 점프해 이어집니다."></textarea>
+
     <div class="row">
-      <span style="font-size:12px; color:#a1a1aa;">폰트</span>
-      <select id="fontSelect" onchange="saveAndBroadcastStyle()">
-        <optgroup label="깔끔한 고딕·명조">
-          <option value="'Noto Sans KR', sans-serif">모던 고딕 (Noto Sans KR)</option>
-          <option value="'Nanum Myeongjo', serif">감성 명조체 (나눔명조)</option>
-        </optgroup>
-        <optgroup label="감성 손글씨">
-          <option value="'Gaegu', cursive">개구쟁이 손글씨 (Gaegu)</option>
-          <option value="'Hi Melody', cursive">하이멜로디 손글씨</option>
-          <option value="'Nanum Pen Script', cursive">나눔손글씨 펜</option>
-        </optgroup>
-        <optgroup label="귀엽고 굵은 제목체">
-          <option value="'Jua', sans-serif">둥근 주아체 (Jua)</option>
-          <option value="'Sunflower', sans-serif">해바라기체 (Sunflower)</option>
-          <option value="'Do Hyeon', sans-serif">도현체 (Do Hyeon)</option>
-          <option value="'Black Han Sans', sans-serif">굵은 블랙한산스</option>
-        </optgroup>
-        <optgroup label="로컬·시스템">
-          <option value="'Malgun Gothic', '맑은 고딕', sans-serif">맑은 고딕</option>
-          <option value="sans-serif">시스템 기본</option>
-        </optgroup>
-      </select>
+      <button onclick="prepareLyrics()">가사 적용</button>
+      <button class="stamp-btn" id="manualStartOrStampBtn" onclick="onManualActionButton()">🎙 STT / Space 시작</button>
+      <button class="clear-btn" onclick="clearLyrics()">지우기</button>
+      <button class="copy" onclick="copyOverlayUrl()">📋 오버레이 복사</button>
+    </div>
 
-      <span style="font-size:12px; color:#a1a1aa;">크기</span>
-      <input type="number" id="fontSizeInput" value="40" min="20" max="90" style="width:52px; padding:4px 6px;" onchange="saveAndBroadcastStyle()">px
-
-      <span style="font-size:12px; color:#a1a1aa;">색상</span>
-      <input type="color" id="fontColorInput" value="#ffffff" onchange="saveAndBroadcastStyle()">
+    <div class="status-box">
+      <div><strong>연동:</strong> <span id="connStatus">연결 중...</span> (오버레이 <span id="peerCount">0</span>개) | <strong>모드:</strong> <span id="syncModeInfo">대기 중</span></div>
+      <div><strong>상태:</strong> <span id="autoStartInfo">가사 적용 후 음성/마이크/Space로 시작하고, 구절을 클릭해 점프하세요</span></div>
     </div>
   </div>
 
-  <!-- 폰트 실시간 미리보기 -->
-  <div class="bar-box" id="stylePreviewBox" style="justify-content:center; min-height:42px;">
-    <span id="stylePreviewSample" style="font-size:20px; font-weight:700;">폰트 미리보기 — 가나다라마바사 ABC 123 ♪</span>
-  </div>
-
-  <!-- 타이머 및 싱크 바 -->
-  <div class="bar-box">
-    <div class="row">
-      <button class="time-btn" id="playBtn" onclick="togglePlayOrTimer()">▶ 재생</button>
-      <button class="time-btn" onclick="resetPlayback()">↺ 0초</button>
-      <button class="time-btn" onclick="shiftOffset(-1)">-1s</button>
-      <button class="time-btn" onclick="shiftOffset(1)">+1s</button>
-      <label style="display:flex; align-items:center; gap:4px; cursor:pointer; font-size:12px;">
-        <input type="checkbox" id="autoTimeCheck" checked> 시간 자동 넘김
-      </label>
-    </div>
-    <div>
-      경과 <span class="time-badge" id="elapsedDisplay">00:00</span> /
-      길이 <input type="number" id="durationSec" value="210" min="30" max="900" style="width:52px; padding:4px 6px;" onchange="recalculateTimeline()">초
-      <span style="color:#a1a1aa; font-size:11px;">(보정: <span id="offsetDisplay">-2</span>s)</span>
-    </div>
-  </div>
-
-  <textarea id="rawLyrics" placeholder="가사를 한 줄씩 쭉 적어둔 뒤 [가사 적용]을 누르세요. 자동 넘김으로 진행되며, 구절을 클릭하면 해당 구절로 점프해 이어집니다."></textarea>
-
-  <div class="row">
-    <button onclick="prepareLyrics()">가사 적용</button>
-    <button class="stamp-btn" id="manualStartOrStampBtn" onclick="onManualActionButton()">🎙 STT / Space 시작</button>
-    <button class="clear-btn" onclick="clearLyrics()">지우기</button>
-    <button class="copy" onclick="copyOverlayUrl()">📋 오버레이 복사</button>
-  </div>
-
-  <div class="status-box">
-    <div><strong>연동:</strong> <span id="connStatus">연결 중...</span> (오버레이 <span id="peerCount">0</span>개) | <strong>모드:</strong> <span id="syncModeInfo">대기 중</span></div>
-    <div><strong>상태:</strong> <span id="autoStartInfo">가사 적용 후 음성/마이크/Space로 시작하고, 필요할 때 구절을 클릭해 점프하세요</span></div>
+  <div class="panel">
+    <h3 style="margin:0; font-size:15px;">2. 타임라인</h3>
+    <div class="lyric-list" id="lyricList"></div>
   </div>
 </div>
 
-<div class="panel">
-  <h3 style="margin:0;">2. 타임라인 (자동 진행 · 구절 클릭 시 점프 · 관리자 모드에선 Space로 시간 찍기)</h3>
-  <div class="lyric-list" id="lyricList"></div>
+<!-- 오른쪽 절반: 유튜브 검색 & 플로팅 가사 자동 검색 연동 패널 -->
+<div class="right-youtube">
+  <div class="row" style="justify-content:space-between;">
+    <h3 style="margin:0; font-size:15px;">▶ 유튜브 & 가사 자동 연동</h3>
+    <span style="font-size:11px; color:#f87171; font-weight:700;">SPLIT VIEW</span>
+  </div>
+
+  <div class="yt-box">
+    <div class="row">
+      <input
+        type="text"
+        id="ytSearchInput"
+        placeholder="유튜브 곡 검색어 입력 (예: 하현상 등대, 스텔라장 집에 가자)"
+        style="flex:1;"
+        oninput="onYtSearchInputChange()"
+        onkeydown="if(event.key==='Enter') triggerYtAndLyricsSyncSearch()"
+      >
+      <button class="yt-btn" onclick="triggerYtAndLyricsSyncSearch()">유튜브 열기 + 가사 검색</button>
+    </div>
+
+    <div class="row" style="justify-content:space-between;">
+      <label style="display:flex; align-items:center; gap:5px; cursor:pointer; font-size:11.5px; color:#d4d4d8;">
+        <input type="checkbox" id="autoSyncLyricsOnYtInput" checked>
+        입력/검색 시 가사 검색창에 자동 반영
+      </label>
+      <button class="time-btn" onclick="openYoutubeSearchInNewWindow()">↗ 새 창 검색</button>
+    </div>
+
+    <div class="row">
+      <input
+        type="text"
+        id="ytVideoUrlInput"
+        placeholder="유튜브 영상 URL 또는 11자리 영상 ID 붙여넣기 (예: https://youtu.be/...)"
+        style="flex:1;"
+        onkeydown="if(event.key==='Enter') loadYoutubeEmbedFromInput()"
+      >
+      <button onclick="loadYoutubeEmbedFromInput()">영상 불러오기</button>
+    </div>
+
+    <div class="yt-player-frame" id="ytPlayerContainer">
+      <div class="yt-placeholder" id="ytPlaceholder">
+        <div style="font-weight:700; color:#e4e4e7;">유튜브 영상 URL/ID를 넣거나 검색을 실행하세요</div>
+        <div>검색어를 입력하면 왼쪽 <strong>가사 검색창</strong>에 자동으로 연동됩니다.</div>
+      </div>
+    </div>
+
+    <div class="yt-note">
+      * 유튜브 검색 결과 페이지 자체는 보안 정책으로 내부 프레임 차단이 발생할 수 있으므로, <strong>유튜브 영상 URL/ID</strong>를 넣으면 바로 플레이어에 재생되고, 검색어 입력 시 왼쪽 <strong>가사 검색</strong>이 함께 동작합니다.
+    </div>
+  </div>
 </div>
 
 <script>
@@ -296,7 +367,109 @@
   let elapsedSec = 0;
   let syncOffsetSec = DEFAULT_OFFSET_SEC;
 
+  let ytSyncDebounceTimer = null;
+  let ytPopupWindow = null;
+
   const mrPlayer = document.getElementById('mrAudioPlayer');
+
+  function cleanSongQueryForLyrics(rawQuery) {
+    return String(rawQuery || '')
+      .replace(/\[[^\]]*\]|\([^)]*\)|【[^】]*】/g, ' ')
+      .replace(/\b(MV|M\/V|Official|Audio|Lyrics|가사|노래방|MR|Inst|Live|Cover|Full)\b/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function onYtSearchInputChange() {
+    const raw = document.getElementById('ytSearchInput').value.trim();
+    const autoSync = document.getElementById('autoSyncLyricsOnYtInput')?.checked;
+    if (!autoSync || !raw) return;
+
+    const cleaned = cleanSongQueryForLyrics(raw);
+    const queryInput = document.getElementById('songQuery');
+    if (queryInput && cleaned) {
+      queryInput.value = cleaned;
+    }
+
+    clearTimeout(ytSyncDebounceTimer);
+    ytSyncDebounceTimer = setTimeout(() => {
+      if (cleaned.length >= 2) {
+        searchLyrics();
+      }
+    }, 550);
+  }
+
+  function openYoutubeSearchInNewWindow() {
+    const raw = document.getElementById('ytSearchInput').value.trim();
+    const searchUrl = raw
+      ? `https://www.youtube.com/results?search_query=${encodeURIComponent(raw)}`
+      : 'https://www.youtube.com';
+    ytPopupWindow = window.open(searchUrl, 'floating_lyrics_youtube_win', 'noopener,noreferrer');
+  }
+
+  function triggerYtAndLyricsSyncSearch() {
+    const raw = document.getElementById('ytSearchInput').value.trim();
+    if (!raw) return;
+
+    const cleaned = cleanSongQueryForLyrics(raw);
+    const queryInput = document.getElementById('songQuery');
+    if (queryInput) {
+      queryInput.value = cleaned || raw;
+    }
+
+    searchLyrics();
+    openYoutubeSearchInNewWindow();
+  }
+
+  function extractYoutubeVideoId(input) {
+    const val = String(input || '').trim();
+    if (!val) return '';
+    if (/^[a-zA-Z0-9_-]{11}$/.test(val)) return val;
+
+    try {
+      const url = new URL(val.startsWith('http') ? val : `https://${val}`);
+      if (url.hostname.includes('youtu.be')) {
+        const id = url.pathname.replace('/', '').split('/')[0];
+        if (/^[a-zA-Z0-9_-]{11}$/.test(id)) return id;
+      }
+      const vParam = url.searchParams.get('v');
+      if (vParam && /^[a-zA-Z0-9_-]{11}$/.test(vParam)) return vParam;
+
+      const parts = url.pathname.split('/');
+      const embedIdx = parts.findIndex(p => p === 'embed' || p === 'shorts' || p === 'live');
+      if (embedIdx !== -1 && parts[embedIdx + 1] && /^[a-zA-Z0-9_-]{11}$/.test(parts[embedIdx + 1])) {
+        return parts[embedIdx + 1];
+      }
+    } catch (e) {}
+
+    const match = val.match(/(?:v=|\/)([a-zA-Z0-9_-]{11})(?:[?&/]|$)/);
+    return match ? match[1] : '';
+  }
+
+  function loadYoutubeEmbedFromInput() {
+    const rawUrl = document.getElementById('ytVideoUrlInput').value.trim();
+    const videoId = extractYoutubeVideoId(rawUrl);
+    const container = document.getElementById('ytPlayerContainer');
+    if (!container) return;
+
+    if (!videoId) {
+      container.innerHTML = `
+        <div class="yt-placeholder">
+          <div style="font-weight:700; color:#f87171;">유효한 유튜브 영상 URL 또는 11자리 영상 ID가 아니에요</div>
+          <div>예: <code>https://www.youtube.com/watch?v=...</code> 또는 <code>https://youtu.be/...</code></div>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = `
+      <iframe
+        src="https://www.youtube.com/embed/${encodeURIComponent(videoId)}?autoplay=1&rel=0"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+        allowfullscreen
+      ></iframe>
+    `;
+  }
 
   function loadStartTriggerSettings() {
     const savedThresh = Number(localStorage.getItem(MIC_THRESHOLD_STORAGE_KEY));
@@ -684,7 +857,7 @@
     hasLocalAudio = false;
     document.getElementById('audioFileInput').value = '';
     document.getElementById('unloadAudioBtn').style.display = 'none';
-    document.getElementById('audioFileName').textContent = '선택된 음원 없음 (유튜브/타이머 모드)';
+    document.getElementById('audioFileName').textContent = '선택된 음원 없음';
     syncOffsetSec = getEffectiveDefaultOffset();
     elapsedSec = 0;
     recalculateTimeline();
@@ -1315,7 +1488,7 @@
       document.getElementById('sharedCountBadge').textContent = '0';
       if (openList) {
         const reason = e?.message || '불러오기 실패';
-        resultsEl.innerHTML = `<div style="font-size:12px; color:#f87171; padding:4px;">songs.json 로드 오류: ${reason} (쉼표/줄바꿈 문법 또는 GitHub Pages 경로를 확인해 주세요)</div>`;
+        resultsEl.innerHTML = `<div style="font-size:12px; color:#f87171; padding:4px;">songs.json 로드 오류: ${reason}</div>`;
       }
     }
   }
@@ -1377,7 +1550,7 @@
       const data = await fetchExpandedCandidates(query);
 
       if (!data.length) {
-        resultsEl.innerHTML = '<div style="font-size:12px; color:#f87171; padding:4px;">검색 결과가 없습니다. 가사를 직접 붙여넣고 관리자 모드에서 Space로 싱크를 찍어보세요!</div>';
+        resultsEl.innerHTML = '<div style="font-size:12px; color:#f87171; padding:4px;">검색 결과가 없습니다.</div>';
         return;
       }
 
@@ -1464,7 +1637,7 @@
     hasStartedFloating = false;
     isFloatingLive = false;
     document.getElementById('rawLyrics').value = '';
-    document.getElementById('autoStartInfo').textContent = '가사 적용 후 음성/마이크/Space로 시작하고, 필요할 때 구절을 클릭해 점프하세요';
+    document.getElementById('autoStartInfo').textContent = '가사 적용 후 음성/마이크/Space로 시작하고, 구절을 클릭해 점프하세요';
     renderList();
     updateElapsedDisplay();
     updateManualActionButtonLabel();
