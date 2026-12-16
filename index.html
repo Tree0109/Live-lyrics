@@ -446,17 +446,16 @@
       .trim();
   }
 
-  function buildYoutubeFirstGoogleUrl(query) {
-    const preferWatch = document.getElementById('preferWatchVideoCheck')?.checked !== false;
-    const prefix = preferWatch ? 'site:youtube.com/watch ' : 'site:youtube.com ';
-    const finalQuery = query ? `${prefix}${query}` : 'site:youtube.com/watch';
-    return `https://www.google.com/search?q=${encodeURIComponent(finalQuery)}`;
+ function buildYoutubeSearchUrl(query) {
+    return query
+      ? `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`
+      : 'https://www.youtube.com';
   }
 
   function openGoogleYoutubeSearchPopup() {
     const raw = document.getElementById('ytSearchInput').value.trim();
     const cleaned = cleanSongQueryForLyrics(raw) || raw;
-    const targetUrl = buildYoutubeFirstGoogleUrl(cleaned);
+    const targetUrl = buildYoutubeSearchUrl(cleaned);
 
     if (ytPopupWindow && !ytPopupWindow.closed) {
       try {
