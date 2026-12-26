@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<title>플로팅 가사 컨트롤러 (Space 1번 출발 · 곡 종료 시 숨김)</title>
+<title>플로팅 가사 컨트롤러 (Space 1번 출발 · 0.5s 선행 · 곡 종료 시 숨김)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gaegu:wght@400;700&family=Hi+Melody&family=Jua&family=Nanum+Myeongjo:wght@400;700&family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;600;700;800&family=Sunflower:wght@500;700&display=swap" rel="stylesheet">
@@ -220,7 +220,7 @@
 
     <!-- 시작 방식 안내 바 -->
     <div class="bar-box" style="justify-content:space-between;">
-      <span style="color:#a1a1aa;">시작 트리거: <strong style="color:#facc15;">Space 바</strong> (1번 구절 출발)</span>
+      <span style="color:#a1a1aa;">시작 트리거: <strong style="color:#facc15;">Space 바</strong> (1번 구절 · 0.5s 선행)</span>
       <span style="font-size:10.5px; color:#34d399; font-weight:700;">곡 종료 시 자동 숨김</span>
     </div>
 
@@ -276,7 +276,7 @@
       <div class="row">
         <span class="time-badge" id="elapsedDisplay">00:00</span>/
         <input type="number" id="durationSec" value="210" min="1" max="900" style="width:42px; padding:2px 4px;" onchange="recalculateTimeline()">s
-        <span style="color:#a1a1aa; font-size:10px;">(<span id="offsetDisplay">0</span>s)</span>
+        <span style="color:#a1a1aa; font-size:10px;">(<span id="offsetDisplay">+0.5</span>s)</span>
       </div>
     </div>
 
@@ -341,7 +341,8 @@
   const AUTO_POPUP_STORAGE_KEY = 'floating_lyrics_auto_popup_v1';
   const SHARED_SONGS_URL = './songs.json';
   const YT_POPUP_WINDOW_NAME = 'floating_lyrics_yt_popup';
-  const DEFAULT_OFFSET_SEC = 0;
+  const DEFAULT_OFFSET_SEC = 0.5;
+  const LEAD_SEC = 0.5;
 
   function getOrCreateUserRoomId() {
     let roomId = localStorage.getItem(ROOM_STORAGE_KEY);
@@ -879,7 +880,7 @@
     } else if (!isTimerRunning) {
       startTimer();
     }
-    document.getElementById('autoStartInfo').textContent = `${label} · 1번 구절부터 진행`;
+    document.getElementById('autoStartInfo').textContent = `${label} · 1번 구절부터 진행 (0.5s 선행)`;
   }
 
   function togglePlayOrTimer() {
@@ -1048,9 +1049,10 @@
     if (isAdminMode || isSongEnded || !lyrics.length) return;
     if (Date.now() < manualJumpHoldUntil) return;
 
+    const effectiveNow = nowSec + (isLrcMode ? 0 : LEAD_SEC);
     let nextIdx = 0;
     for (let i = 0; i < lyrics.length; i++) {
-      if (lyrics[i].startSec !== null && nowSec >= lyrics[i].startSec) nextIdx = i;
+      if (lyrics[i].startSec !== null && effectiveNow >= lyrics[i].startSec) nextIdx = i;
       else break;
     }
 
