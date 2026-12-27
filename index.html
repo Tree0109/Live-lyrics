@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <link rel="icon" href="data:,">
-<title>플로팅 가사 컨트롤러 (올인원 미디어 · 노래방/MR 검색 분리)</title>
+<title>플로팅 가사 컨트롤러 (올인원 미디어 · 마이크 안정화)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gaegu:wght@400;700&family=Hi+Melody&family=Jua&family=Nanum+Myeongjo:wght@400;700&family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;600;700;800&family=Sunflower:wght@500;700&display=swap" rel="stylesheet">
@@ -523,7 +523,7 @@
   const SHARED_SONGS_URL = './songs.json';
   const DEFAULT_OFFSET_SEC = 0.5;
   const LEAD_SEC = 0.5;
-  const MIC_SUSTAIN_MS = 120;
+  const MIC_SUSTAIN_MS = 220;
 
   function getOrCreateUserRoomId() {
     let roomId = localStorage.getItem(ROOM_STORAGE_KEY);
@@ -556,6 +556,7 @@
   let isFloatingLive = false;
   let isSongEnded = false;
 
+  let micSessionId = 0;
   let micStream = null;
   let audioCtx = null;
   let analyser = null;
@@ -711,7 +712,6 @@
     const cleanTitle = extractCleanSongTitle(raw) || raw;
     if (!cleanTitle) return;
 
-    // 좌측 가사 검색은 노래 제목만 사용
     const songQueryEl = document.getElementById('songQuery');
     if (songQueryEl) songQueryEl.value = cleanTitle;
     searchLyrics();
@@ -811,18 +811,31 @@
   }
 
   function stopMicReady() {
+    micSessionId += 1;
     isMicReady = false;
     micAboveSince = 0;
+
     if (micRafId) { cancelAnimationFrame(micRafId); micRafId = null; }
     if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
-    if (audioCtx) { audioCtx.close().catch(() => {}); audioCtx = null; analyser = null; }
-    document.getElementById('micMeterFill').style.width = '0%';
-    document.getElementById('micStateLabel').textContent = 'OFF';
+    if (audioCtx) {
+      const ctx = audioCtx;
+      audioCtx = null;
+      analyser = null;
+      ctx.close().catch(() => {});
+    }
+
+    const meter = document.getElementById('micMeterFill');
+    const label = document.getElementById('micStateLabel');
+    if (meter) meter.style.width = '0%';
+    if (label) label.textContent = 'OFF';
   }
 
   async function readyMicForStart() {
     if (!lyrics.length || isAdminMode) return;
+
     stopMicReady();
+    const mySession = micSessionId;
+
     isMicReady = true;
     isSongEnded = false;
     hasStartedFloating = false;
@@ -838,27 +851,47 @@
     document.getElementById('autoStartInfo').textContent = '준비됨 · 첫 소절 부르면 자동 시작 (Space 한 번 더 = 시작)';
 
     try {
-      micStream = await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
       });
-      if (!isMicReady) { stopMicReady(); return; }
+
+      if (!isMicReady || mySession !== micSessionId) {
+        stream.getTracks().forEach(t => t.stop());
+        return;
+      }
 
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      audioCtx = new AudioContextClass();
+      const ctx = new AudioContextClass();
+      if (ctx.state === 'suspended') {
+        await ctx.resume().catch(() => {});
+      }
+
+      if (!isMicReady || mySession !== micSessionId) {
+        stream.getTracks().forEach(t => t.stop());
+        ctx.close().catch(() => {});
+        return;
+      }
+
+      micStream = stream;
+      audioCtx = ctx;
+
       const source = audioCtx.createMediaStreamSource(micStream);
       analyser = audioCtx.createAnalyser();
       analyser.fftSize = 512;
-      analyser.smoothingTimeConstant = 0.65;
+      analyser.smoothingTimeConstant = 0.72;
       source.connect(analyser);
 
       const data = new Uint8Array(analyser.frequencyBinCount);
       const tick = () => {
-        if (!isMicReady || !analyser) return;
+        if (!isMicReady || mySession !== micSessionId || !analyser) return;
+
         analyser.getByteFrequencyData(data);
         let sum = 0;
         for (let i = 0; i < data.length; i++) sum += data[i];
         const avgPct = Math.min(100, Math.round((sum / data.length / 255) * 140));
-        document.getElementById('micMeterFill').style.width = `${avgPct}%`;
+
+        const meter = document.getElementById('micMeterFill');
+        if (meter) meter.style.width = `${avgPct}%`;
 
         if (avgPct >= micThresholdPct) {
           if (!micAboveSince) micAboveSince = performance.now();
@@ -870,10 +903,14 @@
         } else {
           micAboveSince = 0;
         }
+
         micRafId = requestAnimationFrame(tick);
       };
+
       micRafId = requestAnimationFrame(tick);
     } catch (err) {
+      if (mySession !== micSessionId) return;
+      stopMicReady();
       document.getElementById('micStateLabel').textContent = '권한없음';
       document.getElementById('autoStartInfo').textContent = '마이크 권한 실패 · Space 한 번 더 누르면 바로 시작';
     }
@@ -1465,4 +1502,3 @@
 </script>
 </body>
 </html>
-
