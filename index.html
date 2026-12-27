@@ -530,7 +530,8 @@
   const SHARED_SONGS_URL = './songs.json';
   const DEFAULT_OFFSET_SEC = 0.5;
   const LEAD_SEC = 0.5;
-  const MIC_SUSTAIN_MS = 220;
+  const MIC_SUSTAIN_MS = 80;
+  const MIC_HOLD_MS = 120;
 
   function getOrCreateUserRoomId() {
     let roomId = localStorage.getItem(ROOM_STORAGE_KEY);
@@ -571,6 +572,7 @@
   let micRafId = null;
   let micThresholdPct = 22;
   let micAboveSince = 0;
+  let micBelowSince = 0;
 
   let hasLocalAudio = false;
   let localAudioUrl = null;
@@ -867,6 +869,7 @@
     micSessionId += 1;
     isMicReady = false;
     micAboveSince = 0;
+    micBelowSince = 0;
 
     if (micRafId) { cancelAnimationFrame(micRafId); micRafId = null; }
     if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
@@ -909,6 +912,7 @@
     isFloatingLive = false;
     currentIndex = 0;
     micAboveSince = 0;
+    micBelowSince = 0;
 
     renderList();
     broadcast();
@@ -956,15 +960,17 @@
       source.connect(analyser);
 
       const timeData = new Uint8Array(analyser.fftSize);
-      const sustainMs = Math.max(220, MIC_SUSTAIN_MS);
 
       const tick = () => {
         if (!isMicReady || mySession !== micSessionId || !analyser) return;
 
         analyser.getByteTimeDomainData(timeData);
         let sumSq = 0;
+        let peak = 0;
         for (let i = 0; i < timeData.length; i++) {
           const norm = (timeData[i] - 128) / 128;
+          const abs = Math.abs(norm);
+          if (abs > peak) peak = abs;
           sumSq += norm * norm;
         }
         const rms = Math.sqrt(sumSq / timeData.length);
@@ -975,15 +981,20 @@
         if (meter) meter.style.width = `${levelPct}%`;
         if (liveVal) liveVal.textContent = `${levelPct}%`;
 
+        const now = performance.now();
         if (levelPct >= micThresholdPct) {
-          if (!micAboveSince) micAboveSince = performance.now();
-          if (performance.now() - micAboveSince >= sustainMs) {
+          micBelowSince = 0;
+          if (!micAboveSince) micAboveSince = now;
+          if (now - micAboveSince >= MIC_SUSTAIN_MS) {
             stopMicReady();
             startFloatingTrigger('mic');
             return;
           }
         } else {
-          micAboveSince = 0;
+          if (!micBelowSince) micBelowSince = now;
+          if (now - micBelowSince > MIC_HOLD_MS) {
+            micAboveSince = 0;
+          }
         }
 
         micRafId = requestAnimationFrame(tick);
