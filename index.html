@@ -1,9 +1,10 @@
+
 <!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
 <link rel="icon" href="data:,">
-<title>플로팅 가사 컨트롤러 (올인원 미디어 · YouTube API 검색)</title>
+<title>플로팅 가사 컨트롤러 (올인원 미디어 · 자동 복사 임베드)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gaegu:wght@400;700&family=Hi+Melody&family=Jua&family=Nanum+Myeongjo:wght@400;700&family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;600;700;800&family=Sunflower:wght@500;700&display=swap" rel="stylesheet">
@@ -201,6 +202,10 @@
   .yt-card:hover {
     background: #252530;
     border-color: #ef4444;
+  }
+  .yt-card.selected {
+    background: #262233;
+    border-color: #facc15;
   }
   .yt-thumb {
     width: 96px;
@@ -425,9 +430,9 @@
       <strong>빠른 사용법</strong>
       <ol>
         <li><strong>오버레이 복사</strong>로 송출용 브라우저 소스만 연결</li>
-        <li>우측에서 검색 후 썸네일 카드 클릭 → 유튜브 새 탭 이동</li>
+        <li>우측 카드 클릭 시 새 창 없이 <strong>링크 자동 복사 + 임베드</strong></li>
         <li>가사 선택 후 <strong>Space</strong>로 준비 → 첫 소절 자동 시작</li>
-        <li>임베드 차단 시 새 탭/프리미엄 계정 또는 <strong>MR 열기</strong> 사용</li>
+        <li>임베드 막힌 곡은 옆 <strong>↗ 새 탭</strong> 또는 <strong>MR 열기</strong> 사용</li>
       </ol>
     </div>
   </div>
@@ -468,7 +473,7 @@
       <input
         type="text"
         id="ytUrlInput"
-        placeholder="유튜브 링크/ID Ctrl+V → 임베드 시도"
+        placeholder="유튜브 링크/ID Ctrl+V → 자동 복사 & 임베드"
         style="flex:1;"
         onpaste="handleYtPasteAutoEmbed(event)"
         onkeydown="if(event.key==='Enter') loadYouTubeEmbedFromInput()"
@@ -484,8 +489,19 @@
       allowfullscreen
     ></iframe>
 
+    <div class="row" style="justify-content:space-between;">
+      <span id="ytEmbedStatus" style="font-size:10.5px; color:#a1a1aa;">카드 클릭 시 링크 자동 복사 · 임베드</span>
+      <a
+        id="ytFallbackOpenLink"
+        href="#"
+        target="_blank"
+        rel="noopener noreferrer"
+        style="display:none; font-size:10.5px; font-weight:700; color:#facc15; text-decoration:none;"
+      >↗ 새 탭</a>
+    </div>
+
     <div class="yt-note">
-      * 카드 클릭 시 <strong>새 탭</strong>으로 열려 사용자 본인의 유튜브 프리미엄 계정이 적용돼요. 임베드는 일부 곡에서 차단될 수 있으니 막히면 새 탭이나 <strong>MR 열기</strong>를 써 주세요.
+      * 새 창을 띄우지 않고 이 패널 안에서 바로 임베드해요. 일부 저작권/MR 곡은 임베드가 막힐 수 있으니 <strong>↗ 새 탭</strong>이나 <strong>MR 열기</strong>로 전환하세요.
     </div>
   </div>
 
@@ -590,12 +606,29 @@
     return m ? m[1] : '';
   }
 
+  function setFallbackLink(watchUrl) {
+    const link = document.getElementById('ytFallbackOpenLink');
+    if (!link) return;
+    if (watchUrl) {
+      link.href = watchUrl;
+      link.style.display = 'inline-flex';
+    } else {
+      link.href = '#';
+      link.style.display = 'none';
+    }
+  }
+
   function loadYouTubeEmbed(raw) {
     const id = extractYouTubeId(raw);
     const frame = document.getElementById('ytEmbedFrame');
+    const statusEl = document.getElementById('ytEmbedStatus');
     if (!id || !frame) return false;
+
+    const watchUrl = `https://www.youtube.com/watch?v=${id}`;
     frame.src = `https://www.youtube.com/embed/${id}?autoplay=1&rel=0`;
     frame.style.display = 'block';
+    setFallbackLink(watchUrl);
+    if (statusEl) statusEl.textContent = '임베드 재생 시도 중 (막히면 ↗ 새 탭)';
     document.getElementById('autoStartInfo').textContent = '유튜브 임베드 로드됨 · Space로 준비';
     return true;
   }
@@ -612,6 +645,9 @@
     frame.src = '';
     frame.style.display = 'none';
     document.getElementById('ytUrlInput').value = '';
+    setFallbackLink('');
+    const statusEl = document.getElementById('ytEmbedStatus');
+    if (statusEl) statusEl.textContent = '카드 클릭 시 링크 자동 복사 · 임베드';
   }
 
   function handleYtPasteAutoEmbed(e) {
@@ -620,6 +656,7 @@
     e.preventDefault();
     const input = document.getElementById('ytUrlInput');
     input.value = pasted.trim();
+    navigator.clipboard?.writeText(pasted.trim()).catch(() => {});
     loadYouTubeEmbed(pasted);
   }
 
@@ -692,8 +729,18 @@
           </div>
         `;
         card.onclick = () => {
-          document.getElementById('ytUrlInput').value = `https://www.youtube.com/watch?v=${videoId}`;
-          window.open(`https://www.youtube.com/watch?v=${videoId}`, '_blank', 'noopener,noreferrer');
+          document.querySelectorAll('.yt-card').forEach(el => el.classList.remove('selected'));
+          card.classList.add('selected');
+
+          const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
+          const urlInput = document.getElementById('ytUrlInput');
+          if (urlInput) urlInput.value = watchUrl;
+
+          navigator.clipboard?.writeText(watchUrl).catch(() => {});
+          loadYouTubeEmbed(watchUrl);
+
+          const statusEl = document.getElementById('ytEmbedStatus');
+          if (statusEl) statusEl.textContent = '링크 복사 완료 · 임베드 시도 중';
         };
         resultsEl.appendChild(card);
       });
