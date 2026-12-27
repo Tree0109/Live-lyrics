@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <link rel="icon" href="data:,">
-<title>플로팅 가사 컨트롤러 (올인원 · Space 준비 · 자동 시작)</title>
+<title>플로팅 가사 컨트롤러 (올인원 미디어 · YouTube API 검색)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gaegu:wght@400;700&family=Hi+Melody&family=Jua&family=Nanum+Myeongjo:wght@400;700&family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;600;700;800&family=Sunflower:wght@500;700&display=swap" rel="stylesheet">
@@ -36,21 +36,21 @@
     font-size: 12px;
   }
   .left-workspace {
-    flex: 1.25;
+    flex: 1.18;
     display: flex;
     gap: 8px;
     min-width: 0;
     height: 100%;
   }
   .right-media {
-    flex: 0.75;
+    flex: 0.82;
     display: flex;
     flex-direction: column;
     gap: 8px;
     background: #1f1f24;
     padding: 10px;
     border-radius: 10px;
-    min-width: 280px;
+    min-width: 310px;
     border: 1px solid #2e2e36;
     height: 100%;
     overflow-y: auto;
@@ -180,6 +180,60 @@
     flex-direction: column;
     gap: 7px;
   }
+  .yt-results {
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 330px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+  .yt-card {
+    display: flex;
+    gap: 8px;
+    background: #1a1a21;
+    border: 1px solid #2e2e38;
+    border-radius: 8px;
+    padding: 6px;
+    cursor: pointer;
+    transition: background-color 0.12s, border-color 0.12s;
+  }
+  .yt-card:hover {
+    background: #252530;
+    border-color: #ef4444;
+  }
+  .yt-thumb {
+    width: 96px;
+    height: 54px;
+    border-radius: 6px;
+    object-fit: cover;
+    flex-shrink: 0;
+    background: #0b0b0e;
+  }
+  .yt-info {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-width: 0;
+    flex: 1;
+  }
+  .yt-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #f4f4f5;
+    line-height: 1.3;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .yt-channel {
+    font-size: 10px;
+    color: #a1a1aa;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .yt-frame {
     width: 100%;
     aspect-ratio: 16 / 9;
@@ -197,6 +251,7 @@
     flex-direction: column;
     gap: 6px;
     text-align: center;
+    margin-top: auto;
   }
   .live-cur { font-size: 18px; font-weight: 800; color: #facc15; min-height: 26px; word-break: keep-all; }
   .live-next { font-size: 12px; color: #a1a1aa; min-height: 18px; word-break: keep-all; }
@@ -247,7 +302,7 @@
       <div class="admin-json-preview" id="adminJsonPreview">[]</div>
     </div>
 
-    <!-- 검색 & GitHub 공용 songs.json 목록 -->
+    <!-- 검색 & 공용 songs.json 목록 -->
     <div class="search-box">
       <div class="row">
         <input type="text" id="songQuery" placeholder="곡/가수 검색 (공용 + LRCLIB 통합)" style="flex:1;" onkeydown="if(event.key==='Enter') searchLyrics()">
@@ -370,36 +425,50 @@
       <strong>빠른 사용법</strong>
       <ol>
         <li><strong>오버레이 복사</strong>로 송출용 브라우저 소스만 연결</li>
-        <li>오른쪽 칸에 유튜브 링크 <code>Ctrl+V</code>로 카드 임베드(또는 MR 열기)</li>
-        <li>곡 선택 후 <strong>Space</strong>로 준비 → 첫 소절 자동 시작</li>
-        <li>밀리면 <strong>-1s / +1s</strong>, 곡 길이 끝나면 가사 자동 숨김</li>
+        <li>우측에서 검색 후 썸네일 카드 클릭 → 유튜브 새 탭 이동</li>
+        <li>가사 선택 후 <strong>Space</strong>로 준비 → 첫 소절 자동 시작</li>
+        <li>임베드 차단 시 새 탭/프리미엄 계정 또는 <strong>MR 열기</strong> 사용</li>
       </ol>
     </div>
   </div>
 </div>
 
-<!-- 오른쪽: 한 창 올인원 미디어 카드 + 가사 모니터 -->
+<!-- 오른쪽: 올인원 미디어 카드 + YouTube API 검색 리스트 + 실시간 가사 -->
 <div class="right-media">
-  <h3>▶ 올인원 미디어 · 가사 확인</h3>
+  <h3>▶ 올인원 미디어 · 검색 · 가사 확인</h3>
 
   <div class="media-card">
     <div class="row">
       <input
-        type="text"
-        id="ytSearchInput"
-        placeholder="검색어 입력 후 유튜브 검색 탭 열기"
+        type="password"
+        id="ytApiKeyInput"
+        placeholder="YouTube API 키 (자동 저장)"
         style="flex:1;"
-        oninput="onSearchInputChange()"
-        onkeydown="if(event.key==='Enter') searchLyricsFromYtInput()"
+        onchange="saveYtApiKey()"
       >
-      <button class="yt-btn" onclick="openYoutubeSearchTab()">유튜브 검색</button>
+      <button class="time-btn" onclick="clearYtApiKey()">키 삭제</button>
     </div>
 
     <div class="row">
       <input
         type="text"
+        id="ytSearchInput"
+        placeholder="곡/가수 검색 → 썸네일 카드 + 가사 연동"
+        style="flex:1;"
+        oninput="onSearchInputChange()"
+        onkeydown="if(event.key==='Enter') searchYoutubeCards()"
+      >
+      <button class="yt-btn" onclick="searchYoutubeCards()">검색</button>
+      <button class="time-btn" onclick="openYoutubeSearchTab()">웹 검색</button>
+    </div>
+
+    <div class="yt-results" id="ytResults"></div>
+
+    <div class="row">
+      <input
+        type="text"
         id="ytUrlInput"
-        placeholder="유튜브 링크/ID Ctrl+V → 자동 임베드"
+        placeholder="유튜브 링크/ID Ctrl+V → 임베드 시도"
         style="flex:1;"
         onpaste="handleYtPasteAutoEmbed(event)"
         onkeydown="if(event.key==='Enter') loadYouTubeEmbedFromInput()"
@@ -416,7 +485,7 @@
     ></iframe>
 
     <div class="yt-note">
-      * 팝업 재활용 대신 <strong>유튜브 링크 붙여넣기</strong>로 이 창 안에 카드 형태로 띄워요. 임베드가 막힌 곡이면 <strong>MR 열기</strong>나 새 탭으로 전환하세요.
+      * 카드 클릭 시 <strong>새 탭</strong>으로 열려 사용자 본인의 유튜브 프리미엄 계정이 적용돼요. 임베드는 일부 곡에서 차단될 수 있으니 막히면 새 탭이나 <strong>MR 열기</strong>를 써 주세요.
     </div>
   </div>
 
@@ -430,6 +499,7 @@
   const ROOM_STORAGE_KEY = 'floating_lyrics_unique_room_v1';
   const STYLE_STORAGE_KEY = 'floating_lyrics_style_v1';
   const MIC_THRESHOLD_STORAGE_KEY = 'floating_lyrics_mic_threshold_v1';
+  const YT_API_KEY_STORAGE = 'floating_lyrics_yt_api_key_v1';
   const SHARED_SONGS_URL = './songs.json';
   const DEFAULT_OFFSET_SEC = 0.5;
   const LEAD_SEC = 0.5;
@@ -486,6 +556,33 @@
 
   const mrPlayer = document.getElementById('mrAudioPlayer');
 
+  function loadYtApiKey() {
+    const saved = localStorage.getItem(YT_API_KEY_STORAGE) || '';
+    const el = document.getElementById('ytApiKeyInput');
+    if (el && saved) el.value = saved;
+  }
+
+  function saveYtApiKey() {
+    const val = (document.getElementById('ytApiKeyInput')?.value || '').trim();
+    if (val) localStorage.setItem(YT_API_KEY_STORAGE, val);
+    else localStorage.removeItem(YT_API_KEY_STORAGE);
+  }
+
+  function clearYtApiKey() {
+    localStorage.removeItem(YT_API_KEY_STORAGE);
+    const el = document.getElementById('ytApiKeyInput');
+    if (el) el.value = '';
+    document.getElementById('ytResults').style.display = 'none';
+  }
+
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
   function extractYouTubeId(raw) {
     const s = String(raw || '').trim();
     if (/^[a-zA-Z0-9_-]{11}$/.test(s)) return s;
@@ -534,14 +631,6 @@
       .trim();
   }
 
-  function searchLyricsFromYtInput() {
-    const raw = document.getElementById('ytSearchInput').value.trim();
-    const cleaned = cleanSongQueryForLyrics(raw) || raw;
-    if (!cleaned) return;
-    document.getElementById('songQuery').value = cleaned;
-    searchLyrics();
-  }
-
   function openYoutubeSearchTab() {
     const raw = document.getElementById('ytSearchInput').value.trim();
     const cleaned = cleanSongQueryForLyrics(raw) || raw;
@@ -553,6 +642,64 @@
       ? `https://www.youtube.com/results?search_query=${encodeURIComponent(cleaned)}`
       : 'https://www.youtube.com';
     window.open(url, '_blank', 'noopener,noreferrer');
+  }
+
+  async function searchYoutubeCards() {
+    const raw = document.getElementById('ytSearchInput').value.trim();
+    const cleaned = cleanSongQueryForLyrics(raw) || raw;
+    if (!cleaned) return;
+
+    document.getElementById('songQuery').value = cleaned;
+    searchLyrics();
+
+    const apiKey = (document.getElementById('ytApiKeyInput')?.value || '').trim();
+    const resultsEl = document.getElementById('ytResults');
+
+    if (!apiKey) {
+      openYoutubeSearchTab();
+      return;
+    }
+
+    resultsEl.style.display = 'flex';
+    resultsEl.innerHTML = '<div style="font-size:11px; color:#a1a1aa; padding:4px;">유튜브 검색 중...</div>';
+
+    try {
+      const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=8&q=${encodeURIComponent(raw)}&key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const items = Array.isArray(data.items) ? data.items : [];
+
+      if (!items.length) {
+        resultsEl.innerHTML = '<div style="font-size:11px; color:#f87171; padding:4px;">검색 결과 없음</div>';
+        return;
+      }
+
+      resultsEl.innerHTML = '';
+      items.forEach(item => {
+        const videoId = item.id?.videoId;
+        const snippet = item.snippet;
+        if (!videoId || !snippet) return;
+
+        const thumb = snippet.thumbnails?.medium?.url || snippet.thumbnails?.default?.url || '';
+        const card = document.createElement('div');
+        card.className = 'yt-card';
+        card.innerHTML = `
+          <img class="yt-thumb" src="${escapeHtml(thumb)}" alt="">
+          <div class="yt-info">
+            <div class="yt-title">${escapeHtml(snippet.title)}</div>
+            <div class="yt-channel">${escapeHtml(snippet.channelTitle)}</div>
+          </div>
+        `;
+        card.onclick = () => {
+          document.getElementById('ytUrlInput').value = `https://www.youtube.com/watch?v=${videoId}`;
+          window.open(`https://www.youtube.com/watch?v=${videoId}`, '_blank', 'noopener,noreferrer');
+        };
+        resultsEl.appendChild(card);
+      });
+    } catch (e) {
+      resultsEl.innerHTML = `<div style="font-size:11px; color:#f87171; padding:4px;">API 오류: ${escapeHtml(e?.message || '실패')} (리퍼러/키 확인)</div>`;
+    }
   }
 
   function onSearchInputChange() {
@@ -1090,13 +1237,13 @@
         const dur = Math.round(Number(item.duration) || 210);
         const row = document.createElement('div');
         row.className = 'result-item';
-        row.innerHTML = `<span class="result-title"><span class="badge-shared">공용</span>${item.title}</span><span class="result-meta">${item.artist || ''} · ${formatSec(dur)}</span>`;
+        row.innerHTML = `<span class="result-title"><span class="badge-shared">공용</span>${escapeHtml(item.title)}</span><span class="result-meta">${escapeHtml(item.artist || '')} · ${formatSec(dur)}</span>`;
         row.onclick = () => applySearchedSongAndReady(dur, item.lyrics, item.title || '', item.artist || '');
         resultsEl.appendChild(row);
       });
     } catch (e) {
       document.getElementById('sharedCountBadge').textContent = '0';
-      if (openList) resultsEl.innerHTML = `<div style="font-size:11px; color:#f87171; padding:3px;">로드 오류: ${e?.message || '실패'}</div>`;
+      if (openList) resultsEl.innerHTML = `<div style="font-size:11px; color:#f87171; padding:3px;">로드 오류: ${escapeHtml(e?.message || '실패')}</div>`;
     }
   }
 
@@ -1150,7 +1297,7 @@
       const dur = Math.round(Number(item.duration) || 210);
       const row = document.createElement('div');
       row.className = 'result-item';
-      row.innerHTML = `<span class="result-title"><span class="badge-shared">공용</span>${item.title}</span><span class="result-meta">${item.artist || ''} · ${formatSec(dur)}</span>`;
+      row.innerHTML = `<span class="result-title"><span class="badge-shared">공용</span>${escapeHtml(item.title)}</span><span class="result-meta">${escapeHtml(item.artist || '')} · ${formatSec(dur)}</span>`;
       row.onclick = () => applySearchedSongAndReady(dur, item.lyrics, item.title || '', item.artist || '');
       resultsEl.appendChild(row);
     });
@@ -1160,7 +1307,7 @@
       const dur = Math.round(Number(item.duration) || 210);
       const row = document.createElement('div');
       row.className = 'result-item';
-      row.innerHTML = `<span class="result-title">${hasSync ? '<span class="badge-sync">싱크</span>' : '<span class="badge-plain">일반</span>'}${item.trackName}</span><span class="result-meta">${item.artistName} · ${formatSec(dur)}</span>`;
+      row.innerHTML = `<span class="result-title">${hasSync ? '<span class="badge-sync">싱크</span>' : '<span class="badge-plain">일반</span>'}${escapeHtml(item.trackName)}</span><span class="result-meta">${escapeHtml(item.artistName)} · ${formatSec(dur)}</span>`;
       row.onclick = () => applySearchedSongAndReady(dur, bestText, item.trackName || '', item.artistName || '');
       resultsEl.appendChild(row);
     });
@@ -1196,7 +1343,7 @@
       div.className = 'lyric-item' + (isHighlight ? ' active' : isNextHighlight ? ' next' : '');
       const hasStamp = item.baseSec !== null && item.baseSec !== undefined;
       const stampBadge = hasStamp ? `<span class="stamped-tag">${formatStampByStyle(item.baseSec, fmtMode)}</span>` : '';
-      div.innerHTML = `<span>${idx + 1}. ${stampBadge}${item.text}</span><span class="est-time">${formatSec(item.startSec)}</span>`;
+      div.innerHTML = `<span>${idx + 1}. ${stampBadge}${escapeHtml(item.text)}</span><span class="est-time">${formatSec(item.startSec)}</span>`;
       div.onclick = (e) => {
         e.stopPropagation();
         if (isAdminMode) { currentIndex = idx; renderList(); refreshAdminJsonPreview(); broadcast(); return; }
@@ -1225,6 +1372,7 @@
   window.addEventListener('beforeunload', stopMicReady);
 
   loadSavedStyle();
+  loadYtApiKey();
   loadMicThreshold();
   updateLocalStylePreview();
   initAdminFromUrl();
