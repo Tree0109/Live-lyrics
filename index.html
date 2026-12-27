@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<title>플로팅 가사 컨트롤러 (Space 준비 · 자동 시작 · 곡 종료 시 숨김)</title>
+<title>플로팅 가사 컨트롤러 (Space 준비 · 자동 시작 · 모니터 연동)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gaegu:wght@400;700&family=Hi+Melody&family=Jua&family=Nanum+Myeongjo:wght@400;700&family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;600;700;800&family=Sunflower:wght@500;700&display=swap" rel="stylesheet">
@@ -326,6 +326,7 @@
       <button class="arm-btn" id="manualStartOrStampBtn" onclick="onManualActionButton()">🎤 준비 (Space)</button>
       <button class="clear-btn" onclick="clearLyrics()">지우기</button>
       <button class="copy" onclick="copyOverlayUrl()">📋 복사</button>
+      <button class="time-btn" onclick="openMonitorWindow()">🖥 모니터</button>
     </div>
 
     <div class="status-box">
@@ -341,8 +342,8 @@
       <strong>빠른 사용법</strong>
       <ol>
         <li><strong>복사</strong>로 오버레이 주소를 OBS/브라우저 소스에 추가</li>
-        <li>곡 검색·선택(또는 MR 열기) 후 <strong>Space</strong>로 준비</li>
-        <li>첫 소절 부르면 자동 시작 (준비 상태에서 <strong>Space</strong> 한 번 더 = 시작)</li>
+        <li><strong>모니터</strong>로 MR/유튜브 + 가사 확인 창 1개 띄우기</li>
+        <li>곡 검색·선택 후 <strong>Space</strong>로 준비 → 첫 소절 자동 시작</li>
         <li>밀리면 <strong>-1s / +1s</strong>, 곡 길이 끝나면 가사 자동 숨김</li>
       </ol>
     </div>
@@ -378,7 +379,7 @@
     </div>
 
     <div class="yt-note">
-      * <strong>자동 팝업</strong>이 켜져 있으면 검색 시 유튜브 팝업 창이 열리고(이미 떠 있으면 같은 창에서 주소만 갱신), 끄면 왼쪽 가사 검색만 실행돼요.
+      * 이미 열린 유튜브 팝업이 있으면 새 창을 복제하지 않고 검색어만 클립보드에 복사해 안내해요. 링크 임베드는 <strong>모니터</strong> 창에서 <code>Ctrl+V</code>로 바로 띄울 수 있어요.
     </div>
   </div>
 </div>
@@ -390,6 +391,7 @@
   const MIC_THRESHOLD_STORAGE_KEY = 'floating_lyrics_mic_threshold_v1';
   const SHARED_SONGS_URL = './songs.json';
   const YT_POPUP_WINDOW_NAME = 'floating_lyrics_yt_popup';
+  const MONITOR_WINDOW_NAME = 'floating_lyrics_monitor';
   const DEFAULT_OFFSET_SEC = 0.5;
   const LEAD_SEC = 0.5;
   const MIC_SUSTAIN_MS = 120;
@@ -444,6 +446,7 @@
   let broadcastRetryTimer = null;
   let ytPopupWindow = null;
   let ytPopupLastOpenAt = 0;
+  let monitorWindow = null;
 
   const mrPlayer = document.getElementById('mrAudioPlayer');
 
@@ -596,26 +599,28 @@
     const cleaned = cleanSongQueryForLyrics(raw) || raw;
     const targetUrl = buildYoutubeSearchUrl(cleaned);
 
-    try {
-      if (ytPopupWindow && ytPopupWindow.closed === false) {
-        ytPopupWindow.location.replace(targetUrl);
-        ytPopupWindow.focus();
+    if (ytPopupWindow) {
+      try {
+        if (!ytPopupWindow.closed) {
+          ytPopupWindow.location.replace(targetUrl);
+          ytPopupWindow.focus();
+          return;
+        }
+      } catch (e) {
+        try { navigator.clipboard?.writeText(cleaned); } catch (_) {}
+        document.getElementById('autoStartInfo').textContent = `기존 유튜브 팝업 사용 · 검색어 복사됨: ${cleaned}`;
         return;
       }
-    } catch (e) {}
+    }
 
     const popupFeatures = 'popup=yes,width=960,height=720,left=100,top=80,resizable=yes,scrollbars=yes';
     const win = window.open(targetUrl, YT_POPUP_WINDOW_NAME, popupFeatures);
-
     if (!win) {
-      alert('브라우저 팝업 차단이 켜져 있어요! 주소창에서 이 사이트의 팝업을 허용해 주세요.');
+      alert('브라우저 팝업 차단이 켜져 있어요! 주소창에서 팝업을 허용해 주세요.');
       return;
     }
-
     ytPopupWindow = win;
-    try {
-      ytPopupWindow.focus();
-    } catch (e) {}
+    try { ytPopupWindow.focus(); } catch (e) {}
   }
 
   function runSearchAndOptionalPopup(forcePopup = false) {
@@ -1024,6 +1029,7 @@
         }
         checkSongEndByDuration(elapsedSec);
       }
+      broadcast();
     }, 500);
   }
 
@@ -1338,6 +1344,28 @@
     return `${baseUrl}overlay.html?room=${encodeURIComponent(MY_ROOM_ID)}`;
   }
 
+  function getMonitorUrl() {
+    const baseUrl = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1);
+    return `${baseUrl}monitor.html?room=${encodeURIComponent(MY_ROOM_ID)}`;
+  }
+
+  function openMonitorWindow() {
+    const url = getMonitorUrl();
+    if (monitorWindow) {
+      try {
+        if (!monitorWindow.closed) {
+          monitorWindow.focus();
+          return;
+        }
+      } catch (e) {}
+    }
+    const win = window.open(url, MONITOR_WINDOW_NAME, 'width=1120,height=780,resizable=yes,scrollbars=yes');
+    if (win) {
+      monitorWindow = win;
+      try { monitorWindow.focus(); } catch (e) {}
+    }
+  }
+
   function copyOverlayUrl() {
     const url = getOverlayUrl();
     navigator.clipboard.writeText(url).then(() => {
@@ -1346,17 +1374,26 @@
   }
 
   function getPayload() {
+    const durationSec = Math.max(1, Number(document.getElementById('durationSec').value) || 210);
+    const meta = {
+      ended: Boolean(!isAdminMode && isSongEnded),
+      ready: Boolean(!isAdminMode && isMicReady),
+      elapsedSec: Number(elapsedSec || 0),
+      durationSec
+    };
+
     if (!isAdminMode && isSongEnded) {
-      return { current: '', next: '', style: getCurrentStyle() };
+      return { current: '', next: '', style: getCurrentStyle(), ...meta };
     }
     if (!isAdminMode && !hasStartedFloating && lyrics.length > 0) {
-      return { current: '', next: lyrics[0]?.text || '', style: getCurrentStyle() };
+      return { current: '', next: lyrics[0]?.text || '', style: getCurrentStyle(), ...meta };
     }
     const safeIdx = Math.min(currentIndex, Math.max(0, lyrics.length - 1));
     return {
       current: lyrics[safeIdx]?.text || '',
       next: lyrics[safeIdx + 1]?.text || '',
-      style: getCurrentStyle()
+      style: getCurrentStyle(),
+      ...meta
     };
   }
 
@@ -1698,4 +1735,5 @@
 </script>
 </body>
 </html>
+
 
