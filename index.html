@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
+<link rel="icon" href="data:,">
 <title>플로팅 가사 컨트롤러 (Space 준비 · 자동 시작 · 모니터 연동)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1360,10 +1361,12 @@
       } catch (e) {}
     }
     const win = window.open(url, MONITOR_WINDOW_NAME, 'width=1120,height=780,resizable=yes,scrollbars=yes');
-    if (win) {
-      monitorWindow = win;
-      try { monitorWindow.focus(); } catch (e) {}
+    if (!win) {
+      alert('브라우저 팝업 차단이 켜져 있어요! 주소창에서 팝업을 허용해 주세요.');
+      return;
     }
+    monitorWindow = win;
+    try { monitorWindow.focus(); } catch (e) {}
   }
 
   function copyOverlayUrl() {
@@ -1735,5 +1738,3 @@
 </script>
 </body>
 </html>
-
-
