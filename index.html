@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <link rel="icon" href="data:,">
-<title>플로팅 가사 컨트롤러 (Space 준비 · 자동 시작 · 모니터 연동)</title>
+<title>플로팅 가사 컨트롤러 (올인원 · Space 준비 · 자동 시작)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gaegu:wght@400;700&family=Hi+Melody&family=Jua&family=Nanum+Myeongjo:wght@400;700&family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;600;700;800&family=Sunflower:wght@500;700&display=swap" rel="stylesheet">
@@ -36,21 +36,21 @@
     font-size: 12px;
   }
   .left-workspace {
-    flex: 1.3;
+    flex: 1.25;
     display: flex;
     gap: 8px;
     min-width: 0;
     height: 100%;
   }
-  .right-search {
-    flex: 0.7;
+  .right-media {
+    flex: 0.75;
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: 8px;
     background: #1f1f24;
     padding: 10px;
     border-radius: 10px;
-    min-width: 240px;
+    min-width: 280px;
     border: 1px solid #2e2e36;
     height: 100%;
     overflow-y: auto;
@@ -171,7 +171,35 @@
   .guide-box li { margin-bottom: 2px; }
   .guide-box strong { color: #facc15; }
 
-  .yt-box { background: #141417; padding: 8px; border-radius: 7px; border: 1px solid #32323c; display: flex; flex-direction: column; gap: 7px; }
+  .media-card {
+    background: #141417;
+    padding: 8px;
+    border-radius: 8px;
+    border: 1px solid #32323c;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .yt-frame {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border: 0;
+    border-radius: 8px;
+    background: #0b0b0e;
+    display: none;
+  }
+  .live-preview {
+    background: #0f0f14;
+    border: 1px solid #2e2e3a;
+    border-radius: 8px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-align: center;
+  }
+  .live-cur { font-size: 18px; font-weight: 800; color: #facc15; min-height: 26px; word-break: keep-all; }
+  .live-next { font-size: 12px; color: #a1a1aa; min-height: 18px; word-break: keep-all; }
   .yt-note { font-size: 10.5px; color: #a1a1aa; line-height: 1.45; }
 
   @media (max-width: 1400px) {
@@ -179,7 +207,7 @@
     .left-workspace { flex-direction: column; height: auto; gap: 6px; }
     .panel { height: auto; max-height: none; overflow: visible; padding: 8px; }
     .lyric-list { max-height: 220px; overflow-y: auto; }
-    .right-search { min-width: 0; height: auto; overflow: visible; padding: 8px; }
+    .right-media { min-width: 0; height: auto; overflow: visible; padding: 8px; }
   }
 </style>
 </head>
@@ -326,8 +354,7 @@
       <button onclick="prepareLyrics()">적용</button>
       <button class="arm-btn" id="manualStartOrStampBtn" onclick="onManualActionButton()">🎤 준비 (Space)</button>
       <button class="clear-btn" onclick="clearLyrics()">지우기</button>
-      <button class="copy" onclick="copyOverlayUrl()">📋 복사</button>
-      <button class="time-btn" onclick="openMonitorWindow()">🖥 모니터</button>
+      <button class="copy" onclick="copyOverlayUrl()">📋 오버레이 복사</button>
     </div>
 
     <div class="status-box">
@@ -342,57 +369,68 @@
     <div class="guide-box">
       <strong>빠른 사용법</strong>
       <ol>
-        <li><strong>복사</strong>로 오버레이 주소를 OBS/브라우저 소스에 추가</li>
-        <li><strong>모니터</strong>로 MR/유튜브 + 가사 확인 창 1개 띄우기</li>
-        <li>곡 검색·선택 후 <strong>Space</strong>로 준비 → 첫 소절 자동 시작</li>
+        <li><strong>오버레이 복사</strong>로 송출용 브라우저 소스만 연결</li>
+        <li>오른쪽 칸에 유튜브 링크 <code>Ctrl+V</code>로 카드 임베드(또는 MR 열기)</li>
+        <li>곡 선택 후 <strong>Space</strong>로 준비 → 첫 소절 자동 시작</li>
         <li>밀리면 <strong>-1s / +1s</strong>, 곡 길이 끝나면 가사 자동 숨김</li>
       </ol>
     </div>
   </div>
 </div>
 
-<!-- 오른쪽: 유튜브 단일 팝업 검색 & 자동 팝업 ON/OFF -->
-<div class="right-search">
-  <div class="row" style="justify-content:space-between;">
-    <h3>▶ 유튜브 검색 연동</h3>
-    <label style="display:flex; align-items:center; gap:4px; cursor:pointer; font-size:11px; color:#facc15; font-weight:700;">
-      <input type="checkbox" id="autoPopupCheck" checked onchange="saveAutoPopupSetting()">
-      자동 팝업
-    </label>
-  </div>
+<!-- 오른쪽: 한 창 올인원 미디어 카드 + 가사 모니터 -->
+<div class="right-media">
+  <h3>▶ 올인원 미디어 · 가사 확인</h3>
 
-  <div class="yt-box">
+  <div class="media-card">
     <div class="row">
       <input
         type="text"
         id="ytSearchInput"
-        placeholder="유튜브 검색어 입력 → 가사 연동 + 팝업"
+        placeholder="검색어 입력 후 유튜브 검색 탭 열기"
         style="flex:1;"
         oninput="onSearchInputChange()"
-        onkeydown="if(event.key==='Enter') runSearchAndOptionalPopup(true)"
+        onkeydown="if(event.key==='Enter') searchLyricsFromYtInput()"
       >
-      <button class="yt-btn" onclick="runSearchAndOptionalPopup(true)">검색</button>
+      <button class="yt-btn" onclick="openYoutubeSearchTab()">유튜브 검색</button>
     </div>
 
-    <div class="row" style="justify-content:space-between;">
-      <span style="font-size:10.5px; color:#a1a1aa;">단일 팝업 창 1개 재사용</span>
-      <button class="time-btn" onclick="openYoutubeSearchPopup()">팝업 열기</button>
+    <div class="row">
+      <input
+        type="text"
+        id="ytUrlInput"
+        placeholder="유튜브 링크/ID Ctrl+V → 자동 임베드"
+        style="flex:1;"
+        onpaste="handleYtPasteAutoEmbed(event)"
+        onkeydown="if(event.key==='Enter') loadYouTubeEmbedFromInput()"
+      >
+      <button onclick="loadYouTubeEmbedFromInput()">임베드</button>
+      <button class="clear-btn" onclick="clearYouTubeEmbed()">닫기</button>
     </div>
+
+    <iframe
+      id="ytEmbedFrame"
+      class="yt-frame"
+      allow="autoplay; encrypted-media; picture-in-picture"
+      allowfullscreen
+    ></iframe>
 
     <div class="yt-note">
-      * 이미 열린 유튜브 팝업이 있으면 새 창을 복제하지 않고 검색어만 클립보드에 복사해 안내해요. 링크 임베드는 <strong>모니터</strong> 창에서 <code>Ctrl+V</code>로 바로 띄울 수 있어요.
+      * 팝업 재활용 대신 <strong>유튜브 링크 붙여넣기</strong>로 이 창 안에 카드 형태로 띄워요. 임베드가 막힌 곡이면 <strong>MR 열기</strong>나 새 탭으로 전환하세요.
     </div>
+  </div>
+
+  <div class="live-preview">
+    <div class="live-cur" id="localLiveCurrent">가사 대기 중</div>
+    <div class="live-next" id="localLiveNext"></div>
   </div>
 </div>
 
 <script>
   const ROOM_STORAGE_KEY = 'floating_lyrics_unique_room_v1';
   const STYLE_STORAGE_KEY = 'floating_lyrics_style_v1';
-  const AUTO_POPUP_STORAGE_KEY = 'floating_lyrics_auto_popup_v1';
   const MIC_THRESHOLD_STORAGE_KEY = 'floating_lyrics_mic_threshold_v1';
   const SHARED_SONGS_URL = './songs.json';
-  const YT_POPUP_WINDOW_NAME = 'floating_lyrics_yt_popup';
-  const MONITOR_WINDOW_NAME = 'floating_lyrics_monitor';
   const DEFAULT_OFFSET_SEC = 0.5;
   const LEAD_SEC = 0.5;
   const MIC_SUSTAIN_MS = 120;
@@ -445,11 +483,88 @@
 
   let searchSyncDebounceTimer = null;
   let broadcastRetryTimer = null;
-  let ytPopupWindow = null;
-  let ytPopupLastOpenAt = 0;
-  let monitorWindow = null;
 
   const mrPlayer = document.getElementById('mrAudioPlayer');
+
+  function extractYouTubeId(raw) {
+    const s = String(raw || '').trim();
+    if (/^[a-zA-Z0-9_-]{11}$/.test(s)) return s;
+    const m = s.match(/(?:v=|\/embed\/|youtu\.be\/|\/shorts\/)([a-zA-Z0-9_-]{11})/);
+    return m ? m[1] : '';
+  }
+
+  function loadYouTubeEmbed(raw) {
+    const id = extractYouTubeId(raw);
+    const frame = document.getElementById('ytEmbedFrame');
+    if (!id || !frame) return false;
+    frame.src = `https://www.youtube.com/embed/${id}?autoplay=1&rel=0`;
+    frame.style.display = 'block';
+    document.getElementById('autoStartInfo').textContent = '유튜브 임베드 로드됨 · Space로 준비';
+    return true;
+  }
+
+  function loadYouTubeEmbedFromInput() {
+    const val = document.getElementById('ytUrlInput').value;
+    if (!loadYouTubeEmbed(val)) {
+      alert('유효한 유튜브 링크 또는 11자리 영상 ID를 입력해 주세요.');
+    }
+  }
+
+  function clearYouTubeEmbed() {
+    const frame = document.getElementById('ytEmbedFrame');
+    frame.src = '';
+    frame.style.display = 'none';
+    document.getElementById('ytUrlInput').value = '';
+  }
+
+  function handleYtPasteAutoEmbed(e) {
+    const pasted = (e.clipboardData || window.clipboardData)?.getData('text') || '';
+    if (!extractYouTubeId(pasted)) return;
+    e.preventDefault();
+    const input = document.getElementById('ytUrlInput');
+    input.value = pasted.trim();
+    loadYouTubeEmbed(pasted);
+  }
+
+  function cleanSongQueryForLyrics(rawQuery) {
+    return String(rawQuery || '')
+      .replace(/\[[^\]]*\]|\([^)]*\)|【[^】]*】/g, ' ')
+      .replace(/\b(MV|M\/V|Official|Audio|Lyrics|가사|노래방|MR|Inst|Live|Cover|Full)\b/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function searchLyricsFromYtInput() {
+    const raw = document.getElementById('ytSearchInput').value.trim();
+    const cleaned = cleanSongQueryForLyrics(raw) || raw;
+    if (!cleaned) return;
+    document.getElementById('songQuery').value = cleaned;
+    searchLyrics();
+  }
+
+  function openYoutubeSearchTab() {
+    const raw = document.getElementById('ytSearchInput').value.trim();
+    const cleaned = cleanSongQueryForLyrics(raw) || raw;
+    if (cleaned) {
+      document.getElementById('songQuery').value = cleaned;
+      searchLyrics();
+    }
+    const url = cleaned
+      ? `https://www.youtube.com/results?search_query=${encodeURIComponent(cleaned)}`
+      : 'https://www.youtube.com';
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+
+  function onSearchInputChange() {
+    const raw = document.getElementById('ytSearchInput').value.trim();
+    if (!raw) return;
+    const cleaned = cleanSongQueryForLyrics(raw);
+    if (cleaned) document.getElementById('songQuery').value = cleaned;
+    clearTimeout(searchSyncDebounceTimer);
+    searchSyncDebounceTimer = setTimeout(() => {
+      if (cleaned.length >= 2) searchLyrics();
+    }, 650);
+  }
 
   function loadMicThreshold() {
     const saved = Number(localStorage.getItem(MIC_THRESHOLD_STORAGE_KEY));
@@ -466,27 +581,15 @@
     micThresholdPct = Number(slider?.value) || 22;
     document.getElementById('micThresholdVal').textContent = `${micThresholdPct}%`;
     document.getElementById('micThresholdLine').style.left = `${micThresholdPct}%`;
-    if (persist) {
-      localStorage.setItem(MIC_THRESHOLD_STORAGE_KEY, String(micThresholdPct));
-    }
+    if (persist) localStorage.setItem(MIC_THRESHOLD_STORAGE_KEY, String(micThresholdPct));
   }
 
   function stopMicReady() {
     isMicReady = false;
     micAboveSince = 0;
-    if (micRafId) {
-      cancelAnimationFrame(micRafId);
-      micRafId = null;
-    }
-    if (micStream) {
-      micStream.getTracks().forEach(t => t.stop());
-      micStream = null;
-    }
-    if (audioCtx) {
-      audioCtx.close().catch(() => {});
-      audioCtx = null;
-      analyser = null;
-    }
+    if (micRafId) { cancelAnimationFrame(micRafId); micRafId = null; }
+    if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+    if (audioCtx) { audioCtx.close().catch(() => {}); audioCtx = null; analyser = null; }
     document.getElementById('micMeterFill').style.width = '0%';
     document.getElementById('micStateLabel').textContent = 'OFF';
   }
@@ -512,10 +615,7 @@
       micStream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
       });
-      if (!isMicReady) {
-        stopMicReady();
-        return;
-      }
+      if (!isMicReady) { stopMicReady(); return; }
 
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
       audioCtx = new AudioContextClass();
@@ -526,7 +626,6 @@
       source.connect(analyser);
 
       const data = new Uint8Array(analyser.frequencyBinCount);
-
       const tick = () => {
         if (!isMicReady || !analyser) return;
         analyser.getByteFrequencyData(data);
@@ -547,7 +646,6 @@
         }
         micRafId = requestAnimationFrame(tick);
       };
-
       micRafId = requestAnimationFrame(tick);
     } catch (err) {
       document.getElementById('micStateLabel').textContent = '권한없음';
@@ -557,178 +655,49 @@
 
   function scheduleQuickBroadcastRetry() {
     clearTimeout(broadcastRetryTimer);
-    broadcastRetryTimer = setTimeout(() => {
-      broadcast();
-    }, 120);
+    broadcastRetryTimer = setTimeout(() => broadcast(), 120);
   }
 
-  function loadAutoPopupSetting() {
-    const saved = localStorage.getItem(AUTO_POPUP_STORAGE_KEY);
-    const check = document.getElementById('autoPopupCheck');
-    if (check && saved !== null) {
-      check.checked = saved === '1';
-    }
-  }
-
-  function saveAutoPopupSetting() {
-    const check = document.getElementById('autoPopupCheck');
-    if (check) {
-      localStorage.setItem(AUTO_POPUP_STORAGE_KEY, check.checked ? '1' : '0');
-    }
-  }
-
-  function cleanSongQueryForLyrics(rawQuery) {
-    return String(rawQuery || '')
-      .replace(/\[[^\]]*\]|\([^)]*\)|【[^】]*】/g, ' ')
-      .replace(/\b(MV|M\/V|Official|Audio|Lyrics|가사|노래방|MR|Inst|Live|Cover|Full)\b/gi, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-  }
-
-  function buildYoutubeSearchUrl(query) {
-    return query
-      ? `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`
-      : 'https://www.youtube.com';
-  }
-
-  function openYoutubeSearchPopup() {
-    const now = Date.now();
-    if (now - ytPopupLastOpenAt < 800) return;
-    ytPopupLastOpenAt = now;
-
-    const raw = document.getElementById('ytSearchInput').value.trim();
-    const cleaned = cleanSongQueryForLyrics(raw) || raw;
-    const targetUrl = buildYoutubeSearchUrl(cleaned);
-
-    if (ytPopupWindow) {
-      try {
-        if (!ytPopupWindow.closed) {
-          ytPopupWindow.location.replace(targetUrl);
-          ytPopupWindow.focus();
-          return;
-        }
-      } catch (e) {
-        try { navigator.clipboard?.writeText(cleaned); } catch (_) {}
-        document.getElementById('autoStartInfo').textContent = `기존 유튜브 팝업 사용 · 검색어 복사됨: ${cleaned}`;
-        return;
-      }
-    }
-
-    const popupFeatures = 'popup=yes,width=960,height=720,left=100,top=80,resizable=yes,scrollbars=yes';
-    const win = window.open(targetUrl, YT_POPUP_WINDOW_NAME, popupFeatures);
-    if (!win) {
-      alert('브라우저 팝업 차단이 켜져 있어요! 주소창에서 팝업을 허용해 주세요.');
-      return;
-    }
-    ytPopupWindow = win;
-    try { ytPopupWindow.focus(); } catch (e) {}
-  }
-
-  function runSearchAndOptionalPopup(forcePopup = false) {
-    clearTimeout(searchSyncDebounceTimer);
-
-    const raw = document.getElementById('ytSearchInput').value.trim();
-    const cleaned = cleanSongQueryForLyrics(raw) || raw;
-    const queryInput = document.getElementById('songQuery');
-
-    if (queryInput && cleaned) {
-      queryInput.value = cleaned;
-      searchLyrics();
-    }
-
-    const autoPopupEnabled = document.getElementById('autoPopupCheck')?.checked !== false;
-    if (forcePopup || autoPopupEnabled) {
-      openYoutubeSearchPopup();
-    }
-  }
-
-  function onSearchInputChange() {
-    const raw = document.getElementById('ytSearchInput').value.trim();
-    if (!raw) return;
-
-    const cleaned = cleanSongQueryForLyrics(raw);
-    const queryInput = document.getElementById('songQuery');
-    if (queryInput && cleaned) {
-      queryInput.value = cleaned;
-    }
-
-    clearTimeout(searchSyncDebounceTimer);
-    searchSyncDebounceTimer = setTimeout(() => {
-      if (cleaned.length >= 2) {
-        searchLyrics();
-      }
-    }, 650);
-  }
-
-  function getEffectiveDefaultOffset() {
-    return isAdminMode ? 0 : DEFAULT_OFFSET_SEC;
-  }
+  function getEffectiveDefaultOffset() { return isAdminMode ? 0 : DEFAULT_OFFSET_SEC; }
 
   function updateManualActionButtonLabel() {
     const btn = document.getElementById('manualStartOrStampBtn');
     if (!btn) return;
-    if (isAdminMode) {
-      btn.textContent = '⏱ 찍기 (Space)';
-    } else if (isMicReady) {
-      btn.className = 'armed-btn';
-      btn.textContent = '🎤 준비됨 (Space=시작)';
-    } else if (isSongEnded) {
-      btn.className = 'clear-btn';
-      btn.textContent = '⏹ 종료됨';
-    } else if (!hasStartedFloating) {
-      btn.className = 'arm-btn';
-      btn.textContent = '🎤 준비 (Space)';
-    } else {
-      btn.className = 'stamp-btn';
-      btn.textContent = '● 진행 중';
-    }
+    if (isAdminMode) btn.textContent = '⏱ 찍기 (Space)';
+    else if (isMicReady) { btn.className = 'armed-btn'; btn.textContent = '🎤 준비됨 (Space=시작)'; }
+    else if (isSongEnded) { btn.className = 'clear-btn'; btn.textContent = '⏹ 종료됨'; }
+    else if (!hasStartedFloating) { btn.className = 'arm-btn'; btn.textContent = '🎤 준비 (Space)'; }
+    else { btn.className = 'stamp-btn'; btn.textContent = '● 진행 중'; }
   }
 
   function onManualActionButton() {
-    if (isAdminMode) {
-      stampCurrentLineNow();
-    } else if (isMicReady) {
-      stopMicReady();
-      startFloatingTrigger('space');
-    } else {
-      readyMicForStart();
-    }
+    if (isAdminMode) stampCurrentLineNow();
+    else if (isMicReady) { stopMicReady(); startFloatingTrigger('space'); }
+    else readyMicForStart();
   }
 
   function setAdminMode(active) {
     isAdminMode = Boolean(active);
     if (isAdminMode) stopMicReady();
-
-    const panel = document.getElementById('adminPanel');
+    document.getElementById('adminPanel').classList.toggle('active', isAdminMode);
     const btn = document.getElementById('adminToggleBtn');
-    panel.classList.toggle('active', isAdminMode);
     btn.classList.toggle('active', isAdminMode);
     btn.textContent = isAdminMode ? '🛠 관리자 ON' : '🛠 관리자';
-
-    if (!hasLocalAudio) {
-      syncOffsetSec = getEffectiveDefaultOffset();
-    }
-
+    if (!hasLocalAudio) syncOffsetSec = getEffectiveDefaultOffset();
     if (lyrics.length) {
       document.getElementById('rawLyrics').value = buildFormattedLyricsText();
       recalculateTimeline();
-    } else {
-      updateElapsedDisplay();
-    }
+    } else updateElapsedDisplay();
     updateManualActionButtonLabel();
     refreshAdminJsonPreview();
     broadcast();
   }
 
-  function toggleAdminMode() {
-    setAdminMode(!isAdminMode);
-  }
+  function toggleAdminMode() { setAdminMode(!isAdminMode); }
 
   function initAdminFromUrl() {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('admin') === '1' || params.get('mode') === 'admin') {
-      setAdminMode(true);
-    }
+    if (params.get('admin') === '1' || params.get('mode') === 'admin') setAdminMode(true);
   }
 
   function formatStampByStyle(sec, styleMode = 'colon00') {
@@ -738,7 +707,6 @@
     const mm = String(m).padStart(2, '0');
     const ss = String(Math.floor(s % 60)).padStart(2, '0');
     const cs = String(Math.floor((s - Math.floor(s)) * 100)).padStart(2, '0');
-
     if (styleMode === 'bracket00') return `[${mm}:${ss}:${cs}]`;
     if (styleMode === 'lrc') return `[${mm}:${rem}]`;
     return `${mm}:${ss}:${cs}`;
@@ -746,21 +714,11 @@
 
   function buildFormattedLyricsText() {
     const fmtMode = document.getElementById('adminTimeFormat')?.value || 'colon00';
-    return lyrics
-      .map(item => {
-        if (item.baseSec !== null && item.baseSec !== undefined) {
-          return `${formatStampByStyle(item.baseSec, fmtMode)} ${item.text}`;
-        }
-        return item.text;
-      })
-      .join('\n');
+    return lyrics.map(item => item.baseSec !== null && item.baseSec !== undefined ? `${formatStampByStyle(item.baseSec, fmtMode)} ${item.text}` : item.text).join('\n');
   }
 
   function onAdminFormatChange() {
-    if (lyrics.length) {
-      document.getElementById('rawLyrics').value = buildFormattedLyricsText();
-      renderList();
-    }
+    if (lyrics.length) { document.getElementById('rawLyrics').value = buildFormattedLyricsText(); renderList(); }
     refreshAdminJsonPreview();
   }
 
@@ -769,7 +727,6 @@
     const artist = (document.getElementById('adminSongArtist')?.value || '').trim() || '가수 이름';
     const duration = Math.max(1, Math.round(Number(document.getElementById('durationSec').value) || 210));
     const formattedText = lyrics.length ? buildFormattedLyricsText() : document.getElementById('rawLyrics').value.trim();
-
     return JSON.stringify({ title, artist, duration, lyrics: formattedText }, null, 2);
   }
 
@@ -777,180 +734,96 @@
     const stampedCount = lyrics.filter(item => item.baseSec !== null && item.baseSec !== undefined).length;
     const badge = document.getElementById('stampProgressBadge');
     if (badge) badge.textContent = `${stampedCount} / ${lyrics.length}`;
-
     const preview = document.getElementById('adminJsonPreview');
-    if (preview && isAdminMode) {
-      preview.textContent = buildSongsJsonSnippet();
-    }
+    if (preview && isAdminMode) preview.textContent = buildSongsJsonSnippet();
   }
 
   function undoLastStamp() {
     if (!stampHistory.length) return;
     const last = stampHistory.pop();
-    if (lyrics[last.index]) {
-      lyrics[last.index].baseSec = last.prevBaseSec;
-      currentIndex = last.index;
-    }
+    if (lyrics[last.index]) { lyrics[last.index].baseSec = last.prevBaseSec; currentIndex = last.index; }
     document.getElementById('rawLyrics').value = buildFormattedLyricsText();
-    recalculateTimeline();
-    broadcast();
-    refreshAdminJsonPreview();
-    document.getElementById('autoStartInfo').textContent = `${last.index + 1}번 찍기 취소`;
+    recalculateTimeline(); broadcast(); refreshAdminJsonPreview();
   }
 
   function clearAllStamps() {
     if (!lyrics.length) return;
     stampHistory = [];
     lyrics.forEach(item => { item.baseSec = null; });
-    isLrcMode = false;
-    currentIndex = 0;
+    isLrcMode = false; currentIndex = 0;
     document.getElementById('rawLyrics').value = lyrics.map(item => item.text).join('\n');
-    recalculateTimeline();
-    broadcast();
-    refreshAdminJsonPreview();
-    document.getElementById('autoStartInfo').textContent = '시간 태그 초기화 완료';
+    recalculateTimeline(); broadcast(); refreshAdminJsonPreview();
   }
 
   function copySongsJsonSnippet() {
-    const snippet = buildSongsJsonSnippet();
-    navigator.clipboard.writeText(snippet).then(() => {
-      alert('songs.json 항목이 복사되었습니다!');
-    });
+    navigator.clipboard.writeText(buildSongsJsonSnippet()).then(() => alert('songs.json 항목이 복사되었습니다!'));
   }
 
   function handleSongFinished() {
     if (isAdminMode || !lyrics.length) return;
-    stopMicReady();
-    isSongEnded = true;
-    isFloatingLive = false;
-    pauseTimer();
-    renderList();
-    broadcast();
-    scheduleQuickBroadcastRetry();
-    updateManualActionButtonLabel();
+    stopMicReady(); isSongEnded = true; isFloatingLive = false; pauseTimer();
+    renderList(); broadcast(); scheduleQuickBroadcastRetry(); updateManualActionButtonLabel();
     document.getElementById('autoStartInfo').textContent = '곡 종료 · 오버레이 가사 숨김';
   }
 
   function checkSongEndByDuration(nowSec) {
     if (isAdminMode || !lyrics.length || !hasStartedFloating || isSongEnded) return;
     const totalDur = Math.max(1, Number(document.getElementById('durationSec').value) || 210);
-    if (nowSec >= totalDur) {
-      elapsedSec = totalDur;
-      updateElapsedDisplay();
-      handleSongFinished();
-    }
+    if (nowSec >= totalDur) { elapsedSec = totalDur; updateElapsedDisplay(); handleSongFinished(); }
   }
 
   mrPlayer.addEventListener('loadedmetadata', () => {
     if (mrPlayer.duration && isFinite(mrPlayer.duration)) {
       document.getElementById('durationSec').value = Math.round(mrPlayer.duration);
-      recalculateTimeline();
-      refreshAdminJsonPreview();
+      recalculateTimeline(); refreshAdminJsonPreview();
     }
   });
-
   mrPlayer.addEventListener('play', () => {
     if (!hasLocalAudio) return;
-    isSongEnded = false;
-    syncOffsetSec = 0;
-    recalculateTimeline();
-    updateManualActionButtonLabel();
+    isSongEnded = false; syncOffsetSec = 0; recalculateTimeline(); updateManualActionButtonLabel();
     document.getElementById('playBtn').textContent = '⏸';
-    document.getElementById('autoStartInfo').textContent = 'MR 재생 중 · 클릭 점프 가능';
   });
-
-  mrPlayer.addEventListener('pause', () => {
-    if (!hasLocalAudio) return;
-    document.getElementById('playBtn').textContent = '▶';
-    if (!isSongEnded) {
-      document.getElementById('autoStartInfo').textContent = 'MR 일시 정지';
-    }
-  });
-
+  mrPlayer.addEventListener('pause', () => { if (hasLocalAudio) document.getElementById('playBtn').textContent = '▶'; });
   mrPlayer.addEventListener('timeupdate', () => {
     if (!hasLocalAudio) return;
-    elapsedSec = mrPlayer.currentTime;
-    updateElapsedDisplay();
+    elapsedSec = mrPlayer.currentTime; updateElapsedDisplay();
     if (!isAdminMode && isFloatingLive && !isSongEnded) {
-      if (document.getElementById('autoTimeCheck').checked) {
-        syncIndexToCurrentTime(elapsedSec);
-      }
+      if (document.getElementById('autoTimeCheck').checked) syncIndexToCurrentTime(elapsedSec);
       checkSongEndByDuration(elapsedSec);
     }
   });
-
   mrPlayer.addEventListener('seeked', () => {
     if (!hasLocalAudio) return;
     elapsedSec = mrPlayer.currentTime;
     const totalDur = Math.max(1, Number(document.getElementById('durationSec').value) || 210);
-    if (elapsedSec < totalDur && isSongEnded) {
-      isSongEnded = false;
-      isFloatingLive = true;
-      updateManualActionButtonLabel();
-    }
+    if (elapsedSec < totalDur && isSongEnded) { isSongEnded = false; isFloatingLive = true; updateManualActionButtonLabel(); }
     updateElapsedDisplay();
-    if (!isAdminMode && isFloatingLive && !isSongEnded && document.getElementById('autoTimeCheck').checked) {
-      syncIndexToCurrentTime(elapsedSec);
-    }
-    checkSongEndByDuration(elapsedSec);
-    broadcast();
+    if (!isAdminMode && isFloatingLive && !isSongEnded && document.getElementById('autoTimeCheck').checked) syncIndexToCurrentTime(elapsedSec);
+    checkSongEndByDuration(elapsedSec); broadcast();
   });
-
-  mrPlayer.addEventListener('ended', () => {
-    if (!hasLocalAudio) return;
-    handleSongFinished();
-  });
+  mrPlayer.addEventListener('ended', () => { if (hasLocalAudio) handleSongFinished(); });
 
   function loadLocalAudioFile(event) {
     const file = event.target.files[0];
     if (!file) return;
-
-    stopMicReady();
-    pauseTimer();
+    stopMicReady(); pauseTimer();
     if (localAudioUrl) URL.revokeObjectURL(localAudioUrl);
     localAudioUrl = URL.createObjectURL(file);
-
-    hasLocalAudio = true;
-    mrPlayer.src = localAudioUrl;
-    mrPlayer.style.display = 'block';
+    hasLocalAudio = true; mrPlayer.src = localAudioUrl; mrPlayer.style.display = 'block';
     document.getElementById('unloadAudioBtn').style.display = 'inline-block';
     document.getElementById('audioFileName').textContent = file.name;
-
-    const titleInput = document.getElementById('adminSongTitle');
-    if (titleInput && !titleInput.value.trim()) {
-      titleInput.value = file.name.replace(/\.[^/.]+$/, '');
-    }
-
-    syncOffsetSec = 0;
-    elapsedSec = 0;
-    currentIndex = 0;
-    hasStartedFloating = false;
-    isFloatingLive = false;
-    isSongEnded = false;
-    recalculateTimeline();
-    updateElapsedDisplay();
-    updateManualActionButtonLabel();
-    refreshAdminJsonPreview();
-    broadcast();
-    document.getElementById('autoStartInfo').textContent = 'MR 로드 완료 · Space로 준비';
+    syncOffsetSec = 0; elapsedSec = 0; currentIndex = 0; hasStartedFloating = false; isFloatingLive = false; isSongEnded = false;
+    recalculateTimeline(); updateElapsedDisplay(); updateManualActionButtonLabel(); refreshAdminJsonPreview(); broadcast();
   }
 
   function unloadLocalAudio() {
-    mrPlayer.pause();
-    mrPlayer.removeAttribute('src');
-    mrPlayer.style.display = 'none';
-    if (localAudioUrl) {
-      URL.revokeObjectURL(localAudioUrl);
-      localAudioUrl = null;
-    }
+    mrPlayer.pause(); mrPlayer.removeAttribute('src'); mrPlayer.style.display = 'none';
+    if (localAudioUrl) { URL.revokeObjectURL(localAudioUrl); localAudioUrl = null; }
     hasLocalAudio = false;
     document.getElementById('audioFileInput').value = '';
     document.getElementById('unloadAudioBtn').style.display = 'none';
     document.getElementById('audioFileName').textContent = '음원 없음';
-    syncOffsetSec = getEffectiveDefaultOffset();
-    elapsedSec = 0;
-    recalculateTimeline();
-    updateElapsedDisplay();
+    syncOffsetSec = getEffectiveDefaultOffset(); elapsedSec = 0; recalculateTimeline(); updateElapsedDisplay();
   }
 
   function getCurrentStyle() {
@@ -986,238 +859,109 @@
 
   function saveAndBroadcastStyle() {
     localStorage.setItem(STYLE_STORAGE_KEY, JSON.stringify(getCurrentStyle()));
-    updateLocalStylePreview();
-    broadcast();
-  }
-
-  if (document.fonts && document.fonts.ready) {
-    document.fonts.ready.then(() => {
-      updateLocalStylePreview();
-      broadcast();
-    });
+    updateLocalStylePreview(); broadcast();
   }
 
   function formatSec(sec) {
     if (sec === null || sec === undefined || Number.isNaN(Number(sec))) return '--:--';
     const s = Math.max(0, Math.floor(sec));
-    const m = Math.floor(s / 60);
-    return `${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
   }
 
   function updateElapsedDisplay() {
     document.getElementById('elapsedDisplay').textContent = formatSec(elapsedSec);
     document.getElementById('offsetDisplay').textContent = (syncOffsetSec >= 0 ? '+' : '') + syncOffsetSec;
-    document.getElementById('syncModeInfo').textContent = isAdminMode
-      ? '관리자'
-      : isMicReady
-        ? '준비됨'
-        : hasLocalAudio
-          ? 'MR+점프'
-          : '자동+점프';
+    document.getElementById('syncModeInfo').textContent = isAdminMode ? '관리자' : isMicReady ? '준비됨' : hasLocalAudio ? 'MR+점프' : '자동+점프';
   }
 
   function startTimer() {
     if (isTimerRunning || hasLocalAudio) return;
-    isTimerRunning = true;
-    document.getElementById('playBtn').textContent = '⏸';
+    isTimerRunning = true; document.getElementById('playBtn').textContent = '⏸';
     clearInterval(timerInterval);
     timerInterval = setInterval(() => {
-      elapsedSec += 0.5;
-      updateElapsedDisplay();
+      elapsedSec += 0.5; updateElapsedDisplay();
       if (!isAdminMode && isFloatingLive && !isSongEnded) {
-        if (document.getElementById('autoTimeCheck').checked) {
-          syncIndexToCurrentTime(elapsedSec);
-        }
+        if (document.getElementById('autoTimeCheck').checked) syncIndexToCurrentTime(elapsedSec);
         checkSongEndByDuration(elapsedSec);
       }
       broadcast();
     }, 500);
   }
 
-  function pauseTimer() {
-    isTimerRunning = false;
-    clearInterval(timerInterval);
-    document.getElementById('playBtn').textContent = '▶';
-  }
+  function pauseTimer() { isTimerRunning = false; clearInterval(timerInterval); document.getElementById('playBtn').textContent = '▶'; }
 
   function startFloatingTrigger(source = 'mic') {
     if (!lyrics.length || isAdminMode) return;
-    stopMicReady();
-
-    currentIndex = 0;
-    hasStartedFloating = true;
-    isFloatingLive = true;
-    isSongEnded = false;
+    stopMicReady(); currentIndex = 0; hasStartedFloating = true; isFloatingLive = true; isSongEnded = false;
     manualJumpHoldUntil = Date.now() + 1200;
-
-    if (!hasLocalAudio) {
-      const firstSec = isLrcMode && lyrics[0]?.startSec != null ? lyrics[0].startSec : 0;
-      elapsedSec = firstSec;
-      updateElapsedDisplay();
-    }
-
-    renderList();
-    broadcast();
-    scheduleQuickBroadcastRetry();
-    updateManualActionButtonLabel();
-
-    const label = source === 'mic' ? '음성 자동 시작' : '수동 시작';
-    if (hasLocalAudio) {
-      mrPlayer.currentTime = 0;
-      if (mrPlayer.paused) mrPlayer.play();
-    } else if (!isTimerRunning) {
-      startTimer();
-    }
-    document.getElementById('autoStartInfo').textContent = `${label} · 1번 구절부터 진행 (0.5s 선행)`;
+    if (!hasLocalAudio) { elapsedSec = isLrcMode && lyrics[0]?.startSec != null ? lyrics[0].startSec : 0; updateElapsedDisplay(); }
+    renderList(); broadcast(); scheduleQuickBroadcastRetry(); updateManualActionButtonLabel();
+    if (hasLocalAudio) { mrPlayer.currentTime = 0; if (mrPlayer.paused) mrPlayer.play(); }
+    else if (!isTimerRunning) startTimer();
+    document.getElementById('autoStartInfo').textContent = `${source === 'mic' ? '음성 자동 시작' : '수동 시작'} · 1번 구절부터 진행`;
   }
 
   function togglePlayOrTimer() {
     if (hasLocalAudio) {
       if (mrPlayer.paused) {
         stopMicReady();
-        if (!isAdminMode && isSongEnded) {
-          currentIndex = 0;
-          mrPlayer.currentTime = 0;
-        }
-        if (!isAdminMode) {
-          hasStartedFloating = true;
-          isFloatingLive = true;
-          isSongEnded = false;
-          manualJumpHoldUntil = Date.now() + 1200;
-          updateManualActionButtonLabel();
-          broadcast();
-          scheduleQuickBroadcastRetry();
-        }
+        if (!isAdminMode && isSongEnded) { currentIndex = 0; mrPlayer.currentTime = 0; }
+        if (!isAdminMode) { hasStartedFloating = true; isFloatingLive = true; isSongEnded = false; manualJumpHoldUntil = Date.now() + 1200; updateManualActionButtonLabel(); broadcast(); scheduleQuickBroadcastRetry(); }
         mrPlayer.play();
-      } else {
-        mrPlayer.pause();
-      }
+      } else mrPlayer.pause();
       return;
     }
-
-    if (isTimerRunning) {
-      pauseTimer();
-      document.getElementById('autoStartInfo').textContent = '일시 정지';
-    } else {
+    if (isTimerRunning) pauseTimer();
+    else {
       stopMicReady();
       if (!isAdminMode) {
-        if (isSongEnded) {
-          currentIndex = 0;
-          elapsedSec = isLrcMode && lyrics[0]?.startSec != null ? lyrics[0].startSec : 0;
-          updateElapsedDisplay();
-        }
-        hasStartedFloating = true;
-        isFloatingLive = true;
-        isSongEnded = false;
-        manualJumpHoldUntil = Date.now() + 1200;
-        updateManualActionButtonLabel();
-        broadcast();
-        scheduleQuickBroadcastRetry();
+        if (isSongEnded) { currentIndex = 0; elapsedSec = isLrcMode && lyrics[0]?.startSec != null ? lyrics[0].startSec : 0; updateElapsedDisplay(); }
+        hasStartedFloating = true; isFloatingLive = true; isSongEnded = false; manualJumpHoldUntil = Date.now() + 1200; updateManualActionButtonLabel(); broadcast(); scheduleQuickBroadcastRetry();
       }
       startTimer();
     }
   }
 
   function resetPlayback() {
-    stopMicReady();
-    hasStartedFloating = false;
-    isFloatingLive = false;
-    isSongEnded = false;
-    manualJumpHoldUntil = 0;
-    currentIndex = 0;
-    updateManualActionButtonLabel();
-
-    if (hasLocalAudio) {
-      mrPlayer.pause();
-      mrPlayer.currentTime = 0;
-      elapsedSec = 0;
-      syncOffsetSec = 0;
-      recalculateTimeline();
-      updateElapsedDisplay();
-      broadcast();
-      document.getElementById('autoStartInfo').textContent = '0초 초기화 · Space로 준비';
-      return;
-    }
-
-    pauseTimer();
-    elapsedSec = 0;
-    syncOffsetSec = getEffectiveDefaultOffset();
-    recalculateTimeline();
-    updateElapsedDisplay();
-    broadcast();
-    document.getElementById('autoStartInfo').textContent = '0초 초기화 · Space로 준비';
+    stopMicReady(); hasStartedFloating = false; isFloatingLive = false; isSongEnded = false; manualJumpHoldUntil = 0; currentIndex = 0; updateManualActionButtonLabel();
+    if (hasLocalAudio) { mrPlayer.pause(); mrPlayer.currentTime = 0; elapsedSec = 0; syncOffsetSec = 0; recalculateTimeline(); updateElapsedDisplay(); broadcast(); return; }
+    pauseTimer(); elapsedSec = 0; syncOffsetSec = getEffectiveDefaultOffset(); recalculateTimeline(); updateElapsedDisplay(); broadcast();
   }
 
-  function shiftOffset(delta) {
-    syncOffsetSec = Number((syncOffsetSec + delta).toFixed(1));
-    updateElapsedDisplay();
-    recalculateTimeline();
-  }
+  function shiftOffset(delta) { syncOffsetSec = Number((syncOffsetSec + delta).toFixed(1)); updateElapsedDisplay(); recalculateTimeline(); }
 
   function parseLyricsInput(rawText) {
     const lines = rawText.split('\n').map(l => l.trim()).filter(Boolean);
     const bracketedRegex = /^\[(\d{1,2}):(\d{2})[:.](\d{1,3})\](.*)$/;
     const plainColonRegex = /^(\d{1,2}):(\d{2}):(\d{2})\s+(.*)$/;
-    const parsed = [];
-    let stampedCount = 0;
-
+    const parsed = []; let stampedCount = 0;
     lines.forEach(line => {
       let m = line.match(bracketedRegex);
       if (m) {
-        const min = parseInt(m[1], 10);
-        const sec = parseInt(m[2], 10);
-        const subStr = m[3];
-        const subSec = subStr.length === 3 ? parseInt(subStr, 10) / 1000 : parseInt(subStr.padEnd(2, '0'), 10) / 100;
+        const subSec = m[3].length === 3 ? parseInt(m[3], 10) / 1000 : parseInt(m[3].padEnd(2, '0'), 10) / 100;
         const text = m[4].trim();
-        if (text) {
-          parsed.push({ text, baseSec: Number((min * 60 + sec + subSec).toFixed(2)), startSec: null });
-          stampedCount++;
-        }
+        if (text) { parsed.push({ text, baseSec: Number((parseInt(m[1], 10) * 60 + parseInt(m[2], 10) + subSec).toFixed(2)), startSec: null }); stampedCount++; }
         return;
       }
-
       m = line.match(plainColonRegex);
       if (m) {
-        const min = parseInt(m[1], 10);
-        const sec = parseInt(m[2], 10);
-        const cs = parseInt(m[3], 10) / 100;
         const text = m[4].trim();
-        if (text) {
-          parsed.push({ text, baseSec: Number((min * 60 + sec + cs).toFixed(2)), startSec: null });
-          stampedCount++;
-        }
+        if (text) { parsed.push({ text, baseSec: Number((parseInt(m[1], 10) * 60 + parseInt(m[2], 10) + parseInt(m[3], 10) / 100).toFixed(2)), startSec: null }); stampedCount++; }
         return;
       }
-
-      const cleaned = line
-        .replace(/^\[\d{1,2}:\d{2}[:.]\d{1,3}\]\s*/g, '')
-        .replace(/^\d{1,2}:\d{2}:\d{2}\s+/g, '')
-        .trim();
+      const cleaned = line.replace(/^\[\d{1,2}:\d{2}[:.]\d{1,3}\]\s*/g, '').replace(/^\d{1,2}:\d{2}:\d{2}\s+/g, '').trim();
       if (cleaned) parsed.push({ text: cleaned, baseSec: null, startSec: null });
     });
-
     isLrcMode = stampedCount >= Math.max(1, Math.floor(parsed.length * 0.5));
     return parsed;
   }
 
   function recalculateTimeline() {
     if (!lyrics.length) return;
-    if (isAdminMode) {
-      lyrics.forEach(item => {
-        item.startSec = (item.baseSec !== null && item.baseSec !== undefined) ? Math.max(0, item.baseSec) : null;
-      });
-      renderList();
-      updateElapsedDisplay();
-      refreshAdminJsonPreview();
-      return;
-    }
-
-    if (isLrcMode) {
+    if (isAdminMode) lyrics.forEach(item => { item.startSec = (item.baseSec !== null && item.baseSec !== undefined) ? Math.max(0, item.baseSec) : null; });
+    else if (isLrcMode) {
       let lastValid = 0;
-      lyrics.forEach(item => {
-        if (item.baseSec !== null && item.baseSec !== undefined) lastValid = item.baseSec;
-        item.startSec = Math.max(0, lastValid + syncOffsetSec);
-      });
+      lyrics.forEach(item => { if (item.baseSec !== null && item.baseSec !== undefined) lastValid = item.baseSec; item.startSec = Math.max(0, lastValid + syncOffsetSec); });
     } else {
       const totalDur = Math.max(30, Number(document.getElementById('durationSec').value) || 210);
       const baseStart = Math.max(0, (hasLocalAudio ? 5 : 8) + syncOffsetSec);
@@ -1225,56 +969,35 @@
       const weights = lyrics.map(item => Math.max(3, item.text.replace(/\s+/g, '').length));
       const totalWeight = weights.reduce((a, b) => a + b, 0) || 1;
       let acc = 0;
-      lyrics.forEach((item, i) => {
-        item.startSec = Math.round(baseStart + (acc / totalWeight) * span);
-        acc += weights[i];
-      });
+      lyrics.forEach((item, i) => { item.startSec = Math.round(baseStart + (acc / totalWeight) * span); acc += weights[i]; });
     }
-
-    renderList();
-    updateElapsedDisplay();
-    refreshAdminJsonPreview();
+    renderList(); updateElapsedDisplay(); refreshAdminJsonPreview();
   }
 
   function syncIndexToCurrentTime(nowSec) {
-    if (isAdminMode || isSongEnded || !lyrics.length) return;
-    if (Date.now() < manualJumpHoldUntil) return;
-
+    if (isAdminMode || isSongEnded || !lyrics.length || Date.now() < manualJumpHoldUntil) return;
     const effectiveNow = nowSec + (isLrcMode ? 0 : LEAD_SEC);
     let nextIdx = 0;
     for (let i = 0; i < lyrics.length; i++) {
       if (lyrics[i].startSec !== null && effectiveNow >= lyrics[i].startSec) nextIdx = i;
       else break;
     }
-
-    if (nextIdx !== currentIndex) {
-      currentIndex = nextIdx;
-      renderList();
-      broadcast();
-    }
+    if (nextIdx !== currentIndex) { currentIndex = nextIdx; renderList(); broadcast(); }
   }
 
   function stampCurrentLineNow() {
     if (!lyrics.length) return;
     const nowSec = hasLocalAudio ? mrPlayer.currentTime : elapsedSec;
     if (!hasLocalAudio && !isTimerRunning && elapsedSec === 0) startTimer();
-
     const targetIdx = currentIndex;
     stampHistory.push({ index: targetIdx, prevBaseSec: lyrics[targetIdx].baseSec ?? null });
-
     const stampedVal = Number(nowSec.toFixed(2));
-    lyrics[targetIdx].baseSec = stampedVal;
-    lyrics[targetIdx].startSec = stampedVal;
-    isLrcMode = true;
-    syncOffsetSec = 0;
-
+    lyrics[targetIdx].baseSec = stampedVal; lyrics[targetIdx].startSec = stampedVal;
+    isLrcMode = true; syncOffsetSec = 0;
     document.getElementById('rawLyrics').value = buildFormattedLyricsText();
     broadcast();
     if (currentIndex + 1 < lyrics.length) currentIndex += 1;
-    renderList();
-    updateElapsedDisplay();
-    refreshAdminJsonPreview();
-    document.getElementById('autoStartInfo').textContent = `${targetIdx + 1}번 기록 완료`;
+    renderList(); updateElapsedDisplay(); refreshAdminJsonPreview();
   }
 
   function schedulePeerReconnect(reason = '') {
@@ -1282,126 +1005,58 @@
     peerRetryCount += 1;
     const delayMs = Math.min(15000, 2000 * Math.pow(2, Math.min(peerRetryCount - 1, 3)));
     document.getElementById('connStatus').textContent = `재연결(${reason || 'net'}·${Math.round(delayMs / 1000)}s)`;
-
-    peerReconnectTimer = setTimeout(() => {
-      peerReconnectTimer = null;
-      initPeer(true);
-    }, delayMs);
+    peerReconnectTimer = setTimeout(() => { peerReconnectTimer = null; initPeer(true); }, delayMs);
   }
 
   function initPeer(isRetry = false) {
-    if (peerReconnectTimer) {
-      clearTimeout(peerReconnectTimer);
-      peerReconnectTimer = null;
-    }
-    if (peer) {
-      try { peer.destroy(); } catch (e) {}
-      peer = null;
-    }
-    connections = [];
-    updatePeerCount();
-
+    if (peerReconnectTimer) { clearTimeout(peerReconnectTimer); peerReconnectTimer = null; }
+    if (peer) { try { peer.destroy(); } catch (e) {} peer = null; }
+    connections = []; updatePeerCount();
     document.getElementById('connStatus').textContent = isRetry ? '재연결 중...' : '연결 중...';
     peer = new Peer(MY_ROOM_ID);
-
-    peer.on('open', () => {
-      peerRetryCount = 0;
-      document.getElementById('connStatus').textContent = '연결됨';
-      broadcast();
-    });
-
-    peer.on('disconnected', () => {
-      if (peer && !peer.destroyed) {
-        try { peer.reconnect(); return; } catch (e) {}
-      }
-      schedulePeerReconnect('disc');
-    });
-
+    peer.on('open', () => { peerRetryCount = 0; document.getElementById('connStatus').textContent = '연결됨'; broadcast(); });
+    peer.on('disconnected', () => { if (peer && !peer.destroyed) { try { peer.reconnect(); return; } catch (e) {} } schedulePeerReconnect('disc'); });
     peer.on('connection', (conn) => {
-      connections.push(conn);
-      updatePeerCount();
+      connections.push(conn); updatePeerCount();
       conn.on('open', () => conn.send(getPayload()));
-      conn.on('close', () => {
-        connections = connections.filter(c => c !== conn);
-        updatePeerCount();
-      });
-      conn.on('error', () => {
-        connections = connections.filter(c => c !== conn);
-        updatePeerCount();
-      });
+      const drop = () => { connections = connections.filter(c => c !== conn); updatePeerCount(); };
+      conn.on('close', drop); conn.on('error', drop);
     });
-
-    peer.on('error', (err) => {
-      schedulePeerReconnect(err?.type || 'net');
-    });
+    peer.on('error', (err) => schedulePeerReconnect(err?.type || 'net'));
   }
 
-  function updatePeerCount() {
-    document.getElementById('peerCount').textContent = connections.length;
-  }
+  function updatePeerCount() { document.getElementById('peerCount').textContent = connections.length; }
 
   function getOverlayUrl() {
     const baseUrl = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1);
     return `${baseUrl}overlay.html?room=${encodeURIComponent(MY_ROOM_ID)}`;
   }
 
-  function getMonitorUrl() {
-    const baseUrl = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1);
-    return `${baseUrl}monitor.html?room=${encodeURIComponent(MY_ROOM_ID)}`;
-  }
-
-  function openMonitorWindow() {
-    const url = getMonitorUrl();
-    if (monitorWindow) {
-      try {
-        if (!monitorWindow.closed) {
-          monitorWindow.focus();
-          return;
-        }
-      } catch (e) {}
-    }
-    const win = window.open(url, MONITOR_WINDOW_NAME, 'width=1120,height=780,resizable=yes,scrollbars=yes');
-    if (!win) {
-      alert('브라우저 팝업 차단이 켜져 있어요! 주소창에서 팝업을 허용해 주세요.');
-      return;
-    }
-    monitorWindow = win;
-    try { monitorWindow.focus(); } catch (e) {}
-  }
-
   function copyOverlayUrl() {
     const url = getOverlayUrl();
-    navigator.clipboard.writeText(url).then(() => {
-      alert(`오버레이 주소가 복사되었습니다!\n\n${url}`);
-    });
+    navigator.clipboard.writeText(url).then(() => alert(`오버레이 주소가 복사되었습니다!\n\n${url}`));
+  }
+
+  function updateLocalLivePreview(payload) {
+    const curEl = document.getElementById('localLiveCurrent');
+    const nextEl = document.getElementById('localLiveNext');
+    if (!curEl || !nextEl) return;
+    if (!isAdminMode && isSongEnded) { curEl.textContent = ''; nextEl.textContent = '곡 종료 · 오버레이 숨김'; return; }
+    if (!isAdminMode && isMicReady) { curEl.textContent = ''; nextEl.textContent = payload.next ? `준비됨 · ${payload.next}` : '준비됨'; return; }
+    curEl.textContent = payload.current || '가사 대기 중';
+    nextEl.textContent = payload.next ? `다음: ${payload.next}` : '';
   }
 
   function getPayload() {
-    const durationSec = Math.max(1, Number(document.getElementById('durationSec').value) || 210);
-    const meta = {
-      ended: Boolean(!isAdminMode && isSongEnded),
-      ready: Boolean(!isAdminMode && isMicReady),
-      elapsedSec: Number(elapsedSec || 0),
-      durationSec
-    };
-
-    if (!isAdminMode && isSongEnded) {
-      return { current: '', next: '', style: getCurrentStyle(), ...meta };
-    }
-    if (!isAdminMode && !hasStartedFloating && lyrics.length > 0) {
-      return { current: '', next: lyrics[0]?.text || '', style: getCurrentStyle(), ...meta };
-    }
+    if (!isAdminMode && isSongEnded) return { current: '', next: '', style: getCurrentStyle() };
+    if (!isAdminMode && !hasStartedFloating && lyrics.length > 0) return { current: '', next: lyrics[0]?.text || '', style: getCurrentStyle() };
     const safeIdx = Math.min(currentIndex, Math.max(0, lyrics.length - 1));
-    return {
-      current: lyrics[safeIdx]?.text || '',
-      next: lyrics[safeIdx + 1]?.text || '',
-      style: getCurrentStyle(),
-      ...meta
-    };
+    return { current: lyrics[safeIdx]?.text || '', next: lyrics[safeIdx + 1]?.text || '', style: getCurrentStyle() };
   }
 
   function broadcast() {
     const payload = getPayload();
+    updateLocalLivePreview(payload);
     connections.forEach(conn => { if (conn.open) conn.send(payload); });
   }
 
@@ -1413,59 +1068,35 @@
     const aEl = document.getElementById('adminSongArtist');
     if (tEl && title) tEl.value = title;
     if (aEl && artist) aEl.value = artist;
-
     document.getElementById('searchResults').style.display = 'none';
-    prepareLyrics();
-    currentIndex = 0;
-    hasStartedFloating = false;
-    isFloatingLive = false;
-    isSongEnded = false;
-    renderList();
-    updateManualActionButtonLabel();
+    prepareLyrics(); currentIndex = 0; hasStartedFloating = false; isFloatingLive = false; isSongEnded = false;
+    renderList(); updateManualActionButtonLabel();
     document.getElementById('autoStartInfo').textContent = '선택 완료 · Space로 준비';
   }
 
   async function loadSharedSongs(openList = false) {
     const resultsEl = document.getElementById('searchResults');
-    if (openList) {
-      resultsEl.style.display = 'flex';
-      resultsEl.innerHTML = '<div style="font-size:11px; color:#a1a1aa; padding:3px;">불러오는 중...</div>';
-    }
-
+    if (openList) { resultsEl.style.display = 'flex'; resultsEl.innerHTML = '<div style="font-size:11px; color:#a1a1aa; padding:3px;">불러오는 중...</div>'; }
     try {
       const res = await fetch(`${SHARED_SONGS_URL}?v=${Date.now()}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       if (!Array.isArray(data)) throw new Error('배열 아님');
-
       sharedSongsCache = data.filter(item => item && item.title && item.lyrics);
       document.getElementById('sharedCountBadge').textContent = sharedSongsCache.length;
       if (!openList) return;
-
-      if (!sharedSongsCache.length) {
-        resultsEl.innerHTML = '<div style="font-size:11px; color:#a1a1aa; padding:3px;">공용 곡 없음</div>';
-        return;
-      }
-
       resultsEl.innerHTML = '';
       sharedSongsCache.forEach(item => {
         const dur = Math.round(Number(item.duration) || 210);
         const row = document.createElement('div');
         row.className = 'result-item';
-        row.innerHTML = `
-          <span class="result-title"><span class="badge-shared">공용</span>${item.title}</span>
-          <span class="result-meta">${item.artist || ''} · ${formatSec(dur)}</span>
-        `;
-        row.onclick = () => {
-          applySearchedSongAndReady(dur, item.lyrics, item.title || '', item.artist || '');
-        };
+        row.innerHTML = `<span class="result-title"><span class="badge-shared">공용</span>${item.title}</span><span class="result-meta">${item.artist || ''} · ${formatSec(dur)}</span>`;
+        row.onclick = () => applySearchedSongAndReady(dur, item.lyrics, item.title || '', item.artist || '');
         resultsEl.appendChild(row);
       });
     } catch (e) {
       document.getElementById('sharedCountBadge').textContent = '0';
-      if (openList) {
-        resultsEl.innerHTML = `<div style="font-size:11px; color:#f87171; padding:3px;">로드 오류: ${e?.message || '실패'}</div>`;
-      }
+      if (openList) resultsEl.innerHTML = `<div style="font-size:11px; color:#f87171; padding:3px;">로드 오류: ${e?.message || '실패'}</div>`;
     }
   }
 
@@ -1473,52 +1104,29 @@
     const q = String(query || '').toLowerCase().trim();
     const compactQ = q.replace(/\s+/g, '');
     if (!q || !sharedSongsCache.length) return [];
-
     return sharedSongsCache.filter(item => {
-      const title = String(item.title || '').toLowerCase();
-      const artist = String(item.artist || '').toLowerCase();
-      const combined = `${title} ${artist}`;
-      const compactCombined = combined.replace(/\s+/g, '');
-      return combined.includes(q) || (compactQ && compactCombined.includes(compactQ));
+      const combined = `${item.title || ''} ${item.artist || ''}`.toLowerCase();
+      return combined.includes(q) || (compactQ && combined.replace(/\s+/g, '').includes(compactQ));
     });
   }
 
   async function fetchExpandedCandidates(query) {
-    const queries = [query];
-    const compact = query.replace(/\s+/g, '');
-    if (compact && compact !== query) queries.push(compact);
-    const words = query.split(/\s+/).filter(w => w.length >= 2);
-    if (words.length >= 2) {
-      queries.push(words[0]);
-      queries.push(words[words.length - 1]);
-    }
-    const uniqueQueries = [...new Set(queries)].slice(0, 3);
-    const merged = [];
-    const seenIds = new Set();
-    let lastErr = null;
-
-    const responses = await Promise.allSettled(
-      uniqueQueries.map(async q => {
-        const r = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`);
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json();
-      })
-    );
-
+    const queries = [...new Set([query, query.replace(/\s+/g, '')].filter(Boolean))].slice(0, 2);
+    const merged = []; const seenIds = new Set();
+    const responses = await Promise.allSettled(queries.map(async q => {
+      const r = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    }));
     responses.forEach(res => {
-      if (res.status !== 'fulfilled') { lastErr = res.reason; return; }
-      if (!Array.isArray(res.value)) return;
+      if (res.status !== 'fulfilled' || !Array.isArray(res.value)) return;
       res.value.forEach(item => {
-        const key = item.id || `${item.trackName}|${item.artistName}|${Math.round(Number(item.duration) || 0)}`;
-        if (seenIds.has(key)) return;
+        const key = item.id || `${item.trackName}|${item.artistName}`;
         const bestText = item.syncedLyrics || item.plainLyrics || '';
-        if (!bestText.trim()) return;
-        seenIds.add(key);
-        merged.push(item);
+        if (seenIds.has(key) || !bestText.trim()) return;
+        seenIds.add(key); merged.push(item);
       });
     });
-
-    if (!merged.length && lastErr) throw lastErr;
     merged.sort((a, b) => (b.syncedLyrics ? 1 : 0) - (a.syncedLyrics ? 1 : 0));
     return merged;
   }
@@ -1526,181 +1134,79 @@
   async function searchLyrics() {
     const query = document.getElementById('songQuery').value.trim();
     if (!query) return;
-
     const resultsEl = document.getElementById('searchResults');
     resultsEl.style.display = 'flex';
     resultsEl.innerHTML = '<div style="font-size:11px; color:#a1a1aa; padding:3px;">검색 중...</div>';
-
-    if (!sharedSongsCache.length) {
-      await loadSharedSongs(false);
-    }
-
+    if (!sharedSongsCache.length) await loadSharedSongs(false);
     const sharedMatches = searchSharedSongsLocal(query);
-
     let apiData = [];
-    let apiError = null;
-    try {
-      apiData = await fetchExpandedCandidates(query);
-    } catch (e) {
-      apiError = e;
-    }
-
+    try { apiData = await fetchExpandedCandidates(query); } catch (e) {}
     if (!sharedMatches.length && !apiData.length) {
-      resultsEl.innerHTML = apiError
-        ? `<div style="font-size:11px; color:#f87171; padding:3px;">검색 오류: ${apiError?.message || '실패'}</div>`
-        : '<div style="font-size:11px; color:#f87171; padding:3px;">검색 결과 없음</div>';
+      resultsEl.innerHTML = '<div style="font-size:11px; color:#f87171; padding:3px;">검색 결과 없음</div>';
       return;
     }
-
     resultsEl.innerHTML = '';
-
     sharedMatches.forEach(item => {
       const dur = Math.round(Number(item.duration) || 210);
       const row = document.createElement('div');
       row.className = 'result-item';
-      row.innerHTML = `
-        <span class="result-title"><span class="badge-shared">공용</span>${item.title}</span>
-        <span class="result-meta">${item.artist || ''} · ${formatSec(dur)}</span>
-      `;
-      row.onclick = () => {
-        applySearchedSongAndReady(dur, item.lyrics, item.title || '', item.artist || '');
-      };
+      row.innerHTML = `<span class="result-title"><span class="badge-shared">공용</span>${item.title}</span><span class="result-meta">${item.artist || ''} · ${formatSec(dur)}</span>`;
+      row.onclick = () => applySearchedSongAndReady(dur, item.lyrics, item.title || '', item.artist || '');
       resultsEl.appendChild(row);
     });
-
     apiData.slice(0, 25).forEach(item => {
       const bestText = item.syncedLyrics || item.plainLyrics || '';
       const hasSync = Boolean(item.syncedLyrics);
       const dur = Math.round(Number(item.duration) || 210);
       const row = document.createElement('div');
       row.className = 'result-item';
-      row.innerHTML = `
-        <span class="result-title">${hasSync ? '<span class="badge-sync">싱크</span>' : '<span class="badge-plain">일반</span>'}${item.trackName}</span>
-        <span class="result-meta">${item.artistName} · ${formatSec(dur)}</span>
-      `;
-      row.onclick = () => {
-        applySearchedSongAndReady(dur, bestText, item.trackName || '', item.artistName || '');
-      };
+      row.innerHTML = `<span class="result-title">${hasSync ? '<span class="badge-sync">싱크</span>' : '<span class="badge-plain">일반</span>'}${item.trackName}</span><span class="result-meta">${item.artistName} · ${formatSec(dur)}</span>`;
+      row.onclick = () => applySearchedSongAndReady(dur, bestText, item.trackName || '', item.artistName || '');
       resultsEl.appendChild(row);
     });
   }
 
   function prepareLyrics() {
-    if (document.activeElement && typeof document.activeElement.blur === 'function') {
-      document.activeElement.blur();
-    }
-
-    stopMicReady();
-    pauseTimer();
-    stampHistory = [];
-    manualJumpHoldUntil = 0;
-
+    if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
+    stopMicReady(); pauseTimer(); stampHistory = []; manualJumpHoldUntil = 0;
     lyrics = parseLyricsInput(document.getElementById('rawLyrics').value);
     elapsedSec = hasLocalAudio ? mrPlayer.currentTime : 0;
     syncOffsetSec = hasLocalAudio ? 0 : getEffectiveDefaultOffset();
-    currentIndex = 0;
-    hasStartedFloating = false;
-    isFloatingLive = false;
-    isSongEnded = false;
-
-    recalculateTimeline();
-    updateElapsedDisplay();
-    updateManualActionButtonLabel();
-    refreshAdminJsonPreview();
-    broadcast();
-
-    if (!lyrics.length) {
-      document.getElementById('autoStartInfo').textContent = '가사 없음';
-      return;
-    }
-
-    if (isAdminMode) {
-      document.getElementById('autoStartInfo').textContent = '관리자 모드 · Space로 찍기';
-      return;
-    }
-
-    document.getElementById('autoStartInfo').textContent = '준비 완료 · Space로 시작 대기';
+    currentIndex = 0; hasStartedFloating = false; isFloatingLive = false; isSongEnded = false;
+    recalculateTimeline(); updateElapsedDisplay(); updateManualActionButtonLabel(); refreshAdminJsonPreview(); broadcast();
+    document.getElementById('autoStartInfo').textContent = lyrics.length ? (isAdminMode ? '관리자 모드 · Space로 찍기' : '준비 완료 · Space로 시작 대기') : '가사 없음';
   }
 
   function clearLyrics() {
-    stopMicReady();
-    pauseTimer();
-    stampHistory = [];
-    manualJumpHoldUntil = 0;
-    lyrics = [];
-    isLrcMode = false;
-    elapsedSec = 0;
-    syncOffsetSec = hasLocalAudio ? 0 : getEffectiveDefaultOffset();
-    currentIndex = 0;
-    hasStartedFloating = false;
-    isFloatingLive = false;
-    isSongEnded = false;
+    stopMicReady(); pauseTimer(); stampHistory = []; manualJumpHoldUntil = 0; lyrics = []; isLrcMode = false;
+    elapsedSec = 0; syncOffsetSec = hasLocalAudio ? 0 : getEffectiveDefaultOffset();
+    currentIndex = 0; hasStartedFloating = false; isFloatingLive = false; isSongEnded = false;
     document.getElementById('rawLyrics').value = '';
-    document.getElementById('autoStartInfo').textContent = '검색/적용 후 Space로 준비';
-    renderList();
-    updateElapsedDisplay();
-    updateManualActionButtonLabel();
-    refreshAdminJsonPreview();
-    broadcast();
+    renderList(); updateElapsedDisplay(); updateManualActionButtonLabel(); refreshAdminJsonPreview(); broadcast();
   }
 
   function renderList() {
     const listEl = document.getElementById('lyricList');
     listEl.innerHTML = '';
     const fmtMode = document.getElementById('adminTimeFormat')?.value || 'colon00';
-
     lyrics.forEach((item, idx) => {
       const div = document.createElement('div');
-      const isHighlight = isAdminMode
-        ? (idx === currentIndex)
-        : (!isSongEnded && hasStartedFloating && idx === currentIndex);
-      const isNextHighlight = isAdminMode
-        ? (idx === currentIndex + 1)
-        : (!isSongEnded && hasStartedFloating && idx === currentIndex + 1);
-
+      const isHighlight = isAdminMode ? (idx === currentIndex) : (!isSongEnded && hasStartedFloating && idx === currentIndex);
+      const isNextHighlight = isAdminMode ? (idx === currentIndex + 1) : (!isSongEnded && hasStartedFloating && idx === currentIndex + 1);
       div.className = 'lyric-item' + (isHighlight ? ' active' : isNextHighlight ? ' next' : '');
       const hasStamp = item.baseSec !== null && item.baseSec !== undefined;
-      const stampBadge = hasStamp
-        ? `<span class="stamped-tag">${formatStampByStyle(item.baseSec, fmtMode)}</span>`
-        : '';
-
-      div.innerHTML = `
-        <span>${idx + 1}. ${stampBadge}${item.text}</span>
-        <span class="est-time">${formatSec(item.startSec)}</span>
-      `;
+      const stampBadge = hasStamp ? `<span class="stamped-tag">${formatStampByStyle(item.baseSec, fmtMode)}</span>` : '';
+      div.innerHTML = `<span>${idx + 1}. ${stampBadge}${item.text}</span><span class="est-time">${formatSec(item.startSec)}</span>`;
       div.onclick = (e) => {
         e.stopPropagation();
-        if (isAdminMode) {
-          currentIndex = idx;
-          renderList();
-          refreshAdminJsonPreview();
-          broadcast();
-          document.getElementById('autoStartInfo').textContent = `${idx + 1}번 선택됨`;
-          return;
-        }
-
-        stopMicReady();
-        hasStartedFloating = true;
-        isFloatingLive = true;
-        isSongEnded = false;
-        manualJumpHoldUntil = Date.now() + 2500;
-        currentIndex = idx;
-
-        const targetTime = item.startSec !== null && item.startSec !== undefined ? item.startSec : 0;
+        if (isAdminMode) { currentIndex = idx; renderList(); refreshAdminJsonPreview(); broadcast(); return; }
+        stopMicReady(); hasStartedFloating = true; isFloatingLive = true; isSongEnded = false;
+        manualJumpHoldUntil = Date.now() + 2500; currentIndex = idx;
+        const targetTime = item.startSec ?? 0;
         elapsedSec = targetTime;
-        if (hasLocalAudio) {
-          mrPlayer.currentTime = Math.max(0, isLrcMode && item.baseSec !== null ? item.baseSec : targetTime);
-          if (mrPlayer.paused) mrPlayer.play();
-        } else if (!isTimerRunning) {
-          startTimer();
-        }
-
-        updateElapsedDisplay();
-        renderList();
-        updateManualActionButtonLabel();
-        broadcast();
-        scheduleQuickBroadcastRetry();
-        document.getElementById('autoStartInfo').textContent = `${idx + 1}번 점프 (${formatSec(targetTime)})`;
+        if (hasLocalAudio) { mrPlayer.currentTime = Math.max(0, isLrcMode && item.baseSec !== null ? item.baseSec : targetTime); if (mrPlayer.paused) mrPlayer.play(); }
+        else if (!isTimerRunning) startTimer();
+        updateElapsedDisplay(); renderList(); updateManualActionButtonLabel(); broadcast(); scheduleQuickBroadcastRetry();
       };
       listEl.appendChild(div);
     });
@@ -1710,23 +1216,15 @@
     const tag = document.activeElement?.tagName;
     if (tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT') return;
     if (e.code === 'Space') {
-      e.preventDefault();
-      if (e.repeat) return;
-      if (isAdminMode) {
-        stampCurrentLineNow();
-      } else if (isMicReady) {
-        stopMicReady();
-        startFloatingTrigger('space');
-      } else {
-        readyMicForStart();
-      }
+      e.preventDefault(); if (e.repeat) return;
+      if (isAdminMode) stampCurrentLineNow();
+      else if (isMicReady) { stopMicReady(); startFloatingTrigger('space'); }
+      else readyMicForStart();
     }
   });
-
   window.addEventListener('beforeunload', stopMicReady);
 
   loadSavedStyle();
-  loadAutoPopupSetting();
   loadMicThreshold();
   updateLocalStylePreview();
   initAdminFromUrl();
