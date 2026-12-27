@@ -1,10 +1,9 @@
-
 <!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
 <link rel="icon" href="data:,">
-<title>플로팅 가사 컨트롤러 (올인원 미디어 · 자동 복사 임베드)</title>
+<title>플로팅 가사 컨트롤러 (올인원 미디어 · 노래방/MR 검색 분리)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gaegu:wght@400;700&family=Hi+Melody&family=Jua&family=Nanum+Myeongjo:wght@400;700&family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;600;700;800&family=Sunflower:wght@500;700&display=swap" rel="stylesheet">
@@ -307,11 +306,11 @@
       <div class="admin-json-preview" id="adminJsonPreview">[]</div>
     </div>
 
-    <!-- 검색 & 공용 songs.json 목록 -->
+    <!-- 검색 & 공용 songs.json 목록 (제목 위주 가사 검색) -->
     <div class="search-box">
       <div class="row">
-        <input type="text" id="songQuery" placeholder="곡/가수 검색 (공용 + LRCLIB 통합)" style="flex:1;" onkeydown="if(event.key==='Enter') searchLyrics()">
-        <button class="search-btn" onclick="searchLyrics()">🔍 검색</button>
+        <input type="text" id="songQuery" placeholder="가사 검색 (노래 제목만)" style="flex:1;" onkeydown="if(event.key==='Enter') searchLyrics()">
+        <button class="search-btn" onclick="searchLyrics()">🔍 가사검색</button>
         <button class="shared-btn" onclick="loadSharedSongs(true)">🌐 공용 (<span id="sharedCountBadge">0</span>)</button>
       </div>
       <div class="search-results" id="searchResults"></div>
@@ -430,9 +429,9 @@
       <strong>빠른 사용법</strong>
       <ol>
         <li><strong>오버레이 복사</strong>로 송출용 브라우저 소스만 연결</li>
-        <li>우측 카드 클릭 시 새 창 없이 <strong>링크 자동 복사 + 임베드</strong></li>
+        <li>우측에 제목 입력 → <strong>제목+노래방 MR inst</strong> 검색 후 카드 클릭</li>
+        <li>좌측 가사 검색은 <strong>제목만</strong>으로 자동 연동</li>
         <li>가사 선택 후 <strong>Space</strong>로 준비 → 첫 소절 자동 시작</li>
-        <li>임베드 막힌 곡은 옆 <strong>↗ 새 탭</strong> 또는 <strong>MR 열기</strong> 사용</li>
       </ol>
     </div>
   </div>
@@ -458,11 +457,16 @@
       <input
         type="text"
         id="ytSearchInput"
-        placeholder="곡/가수 검색 → 썸네일 카드 + 가사 연동"
+        placeholder="노래 제목 입력 (가사=제목, 유튜브=+노래방 MR inst)"
         style="flex:1;"
         oninput="onSearchInputChange()"
         onkeydown="if(event.key==='Enter') searchYoutubeCards()"
       >
+      <select id="ytQueryModeSelect" title="유튜브 검색 키워드">
+        <option value="karaoke_mr_inst" selected>+ 노래방 MR inst</option>
+        <option value="karaoke_only">+ 노래방</option>
+        <option value="mr_inst">+ MR inst</option>
+      </select>
       <button class="yt-btn" onclick="searchYoutubeCards()">검색</button>
       <button class="time-btn" onclick="openYoutubeSearchTab()">웹 검색</button>
     </div>
@@ -501,7 +505,7 @@
     </div>
 
     <div class="yt-note">
-      * 새 창을 띄우지 않고 이 패널 안에서 바로 임베드해요. 일부 저작권/MR 곡은 임베드가 막힐 수 있으니 <strong>↗ 새 탭</strong>이나 <strong>MR 열기</strong>로 전환하세요.
+      * 좌측 가사 검색은 <strong>노래 제목만</strong>, 우측 유튜브 검색은 <strong>제목 + 노래방 MR inst</strong>로 분리해서 MR/inst/반주 결과를 우선 정렬해요.
     </div>
   </div>
 
@@ -660,33 +664,56 @@
     loadYouTubeEmbed(pasted);
   }
 
-  function cleanSongQueryForLyrics(rawQuery) {
+  function extractCleanSongTitle(rawQuery) {
     return String(rawQuery || '')
       .replace(/\[[^\]]*\]|\([^)]*\)|【[^】]*】/g, ' ')
-      .replace(/\b(MV|M\/V|Official|Audio|Lyrics|가사|노래방|MR|Inst|Live|Cover|Full)\b/gi, ' ')
+      .replace(/\b(MV|M\/V|Official|Audio|Lyrics|가사|노래방|Karaoke|MR|Inst|Instrumental|반주|Live|Cover|Full)\b/gi, ' ')
       .replace(/\s+/g, ' ')
       .trim();
   }
 
+  function buildYoutubeKaraokeQuery(rawQuery, mode = 'karaoke_mr_inst') {
+    const title = extractCleanSongTitle(rawQuery) || String(rawQuery || '').trim();
+    if (!title) return '';
+    if (mode === 'karaoke_only') return `${title} 노래방`;
+    if (mode === 'mr_inst') return `${title} MR inst`;
+    return `${title} 노래방 MR inst`;
+  }
+
+  function scoreKaraokeCandidate(snippet) {
+    const text = `${snippet?.title || ''} ${snippet?.channelTitle || ''}`.toLowerCase();
+    let score = 0;
+    if (text.includes('노래방') || text.includes('karaoke')) score += 4;
+    if (/\bmr\b/.test(text)) score += 3;
+    if (text.includes('inst') || text.includes('instrumental')) score += 3;
+    if (text.includes('반주') || text.includes('tj') || text.includes('금영')) score += 2;
+    if (text.includes('official mv') || text.includes('뮤직비디오')) score -= 3;
+    return score;
+  }
+
   function openYoutubeSearchTab() {
     const raw = document.getElementById('ytSearchInput').value.trim();
-    const cleaned = cleanSongQueryForLyrics(raw) || raw;
-    if (cleaned) {
-      document.getElementById('songQuery').value = cleaned;
+    const cleanTitle = extractCleanSongTitle(raw) || raw;
+    if (cleanTitle) {
+      document.getElementById('songQuery').value = cleanTitle;
       searchLyrics();
     }
-    const url = cleaned
-      ? `https://www.youtube.com/results?search_query=${encodeURIComponent(cleaned)}`
+    const ytMode = document.getElementById('ytQueryModeSelect')?.value || 'karaoke_mr_inst';
+    const ytQuery = buildYoutubeKaraokeQuery(cleanTitle, ytMode);
+    const url = ytQuery
+      ? `https://www.youtube.com/results?search_query=${encodeURIComponent(ytQuery)}`
       : 'https://www.youtube.com';
     window.open(url, '_blank', 'noopener,noreferrer');
   }
 
   async function searchYoutubeCards() {
     const raw = document.getElementById('ytSearchInput').value.trim();
-    const cleaned = cleanSongQueryForLyrics(raw) || raw;
-    if (!cleaned) return;
+    const cleanTitle = extractCleanSongTitle(raw) || raw;
+    if (!cleanTitle) return;
 
-    document.getElementById('songQuery').value = cleaned;
+    // 좌측 가사 검색은 노래 제목만 사용
+    const songQueryEl = document.getElementById('songQuery');
+    if (songQueryEl) songQueryEl.value = cleanTitle;
     searchLyrics();
 
     const apiKey = (document.getElementById('ytApiKeyInput')?.value || '').trim();
@@ -697,15 +724,20 @@
       return;
     }
 
+    const ytMode = document.getElementById('ytQueryModeSelect')?.value || 'karaoke_mr_inst';
+    const ytQuery = buildYoutubeKaraokeQuery(cleanTitle, ytMode);
+
     resultsEl.style.display = 'flex';
-    resultsEl.innerHTML = '<div style="font-size:11px; color:#a1a1aa; padding:4px;">유튜브 검색 중...</div>';
+    resultsEl.innerHTML = `<div style="font-size:11px; color:#a1a1aa; padding:4px;">"${escapeHtml(ytQuery)}" 검색 중...</div>`;
 
     try {
-      const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=8&q=${encodeURIComponent(raw)}&key=${encodeURIComponent(apiKey)}`;
+      const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=8&q=${encodeURIComponent(ytQuery)}&key=${encodeURIComponent(apiKey)}`;
       const res = await fetch(url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      const items = Array.isArray(data.items) ? data.items : [];
+      const items = Array.isArray(data.items) ? data.items.slice() : [];
+
+      items.sort((a, b) => scoreKaraokeCandidate(b.snippet) - scoreKaraokeCandidate(a.snippet));
 
       if (!items.length) {
         resultsEl.innerHTML = '<div style="font-size:11px; color:#f87171; padding:4px;">검색 결과 없음</div>';
@@ -752,11 +784,11 @@
   function onSearchInputChange() {
     const raw = document.getElementById('ytSearchInput').value.trim();
     if (!raw) return;
-    const cleaned = cleanSongQueryForLyrics(raw);
-    if (cleaned) document.getElementById('songQuery').value = cleaned;
+    const cleanTitle = extractCleanSongTitle(raw);
+    if (cleanTitle) document.getElementById('songQuery').value = cleanTitle;
     clearTimeout(searchSyncDebounceTimer);
     searchSyncDebounceTimer = setTimeout(() => {
-      if (cleaned.length >= 2) searchLyrics();
+      if (cleanTitle.length >= 2) searchLyrics();
     }, 650);
   }
 
@@ -1326,8 +1358,10 @@
   }
 
   async function searchLyrics() {
-    const query = document.getElementById('songQuery').value.trim();
+    const rawQuery = document.getElementById('songQuery').value.trim();
+    const query = extractCleanSongTitle(rawQuery) || rawQuery;
     if (!query) return;
+    document.getElementById('songQuery').value = query;
     const resultsEl = document.getElementById('searchResults');
     resultsEl.style.display = 'flex';
     resultsEl.innerHTML = '<div style="font-size:11px; color:#a1a1aa; padding:3px;">검색 중...</div>';
@@ -1431,3 +1465,4 @@
 </script>
 </body>
 </html>
+
