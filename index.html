@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <link rel="icon" href="data:,">
-<title>플로팅 가사 컨트롤러 (올인원 미디어 · 마이크 안정화)</title>
+<title>플로팅 가사 컨트롤러 (올인원 미디어 · 마이크 선택/강도)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Do+Hyeon&family=Gaegu:wght@400;700&family=Hi+Melody&family=Jua&family=Nanum+Myeongjo:wght@400;700&family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;600;700;800&family=Sunflower:wght@500;700&display=swap" rel="stylesheet">
@@ -306,7 +306,7 @@
       <div class="admin-json-preview" id="adminJsonPreview">[]</div>
     </div>
 
-    <!-- 검색 & 공용 songs.json 목록 (제목 위주 가사 검색) -->
+    <!-- 검색 & 공용 songs.json 목록 -->
     <div class="search-box">
       <div class="row">
         <input type="text" id="songQuery" placeholder="가사 검색 (노래 제목만)" style="flex:1;" onkeydown="if(event.key==='Enter') searchLyrics()">
@@ -331,15 +331,21 @@
       <audio id="mrAudioPlayer" controls style="display:none;"></audio>
     </div>
 
-    <!-- 마이크 준비 게이지 & 기준선 -->
+    <!-- 마이크 선택 + 입력 강도 게이지 + 기준선 -->
     <div class="mic-box">
       <div class="row" style="justify-content:space-between;">
         <span style="font-size:10.5px; color:#d4d4d8;">
           🎤 <strong>Space 준비 → 음성 자동 시작</strong> (<span id="micStateLabel">OFF</span>)
         </span>
         <span style="font-size:10.5px; color:#facc15; font-variant-numeric:tabular-nums;">
-          기준: <strong id="micThresholdVal">22%</strong>
+          기준: <strong id="micThresholdVal">22%</strong> · 현재: <strong id="micLiveLevelVal">0%</strong>
         </span>
+      </div>
+      <div class="row">
+        <select id="micDeviceSelect" style="flex:1;" onchange="onMicDeviceChange()">
+          <option value="">기본 마이크 (권한 후 목록 갱신)</option>
+        </select>
+        <button class="time-btn" type="button" onclick="refreshMicDevices(true)">목록</button>
       </div>
       <div class="meter-wrap">
         <div class="meter-fill" id="micMeterFill"></div>
@@ -429,9 +435,9 @@
       <strong>빠른 사용법</strong>
       <ol>
         <li><strong>오버레이 복사</strong>로 송출용 브라우저 소스만 연결</li>
-        <li>우측에 제목 입력 → <strong>제목+노래방 MR inst</strong> 검색 후 카드 클릭</li>
-        <li>좌측 가사 검색은 <strong>제목만</strong>으로 자동 연동</li>
-        <li>가사 선택 후 <strong>Space</strong>로 준비 → 첫 소절 자동 시작</li>
+        <li>마이크 선택 후 <strong>Space</strong>로 준비 → 입력 강도 넘으면 자동 시작</li>
+        <li>준비 중 <strong>Space</strong> 한 번 더 누르면 즉시 시작</li>
+        <li>우측 카드 클릭 시 새 창 없이 <strong>링크 자동 복사 + 임베드</strong></li>
       </ol>
     </div>
   </div>
@@ -505,7 +511,7 @@
     </div>
 
     <div class="yt-note">
-      * 좌측 가사 검색은 <strong>노래 제목만</strong>, 우측 유튜브 검색은 <strong>제목 + 노래방 MR inst</strong>로 분리해서 MR/inst/반주 결과를 우선 정렬해요.
+      * 좌측 가사 검색은 <strong>노래 제목만</strong>, 우측 유튜브 검색은 <strong>제목 + 노래방 MR inst</strong>로 분리해요.
     </div>
   </div>
 
@@ -519,6 +525,7 @@
   const ROOM_STORAGE_KEY = 'floating_lyrics_unique_room_v1';
   const STYLE_STORAGE_KEY = 'floating_lyrics_style_v1';
   const MIC_THRESHOLD_STORAGE_KEY = 'floating_lyrics_mic_threshold_v1';
+  const MIC_DEVICE_STORAGE_KEY = 'floating_lyrics_mic_device_id_v1';
   const YT_API_KEY_STORAGE = 'floating_lyrics_yt_api_key_v1';
   const SHARED_SONGS_URL = './songs.json';
   const DEFAULT_OFFSET_SEC = 0.5;
@@ -557,6 +564,7 @@
   let isSongEnded = false;
 
   let micSessionId = 0;
+  let selectedMicDeviceId = '';
   let micStream = null;
   let audioCtx = null;
   let analyser = null;
@@ -792,6 +800,51 @@
     }, 650);
   }
 
+  function loadMicDevicePref() {
+    selectedMicDeviceId = localStorage.getItem(MIC_DEVICE_STORAGE_KEY) || '';
+  }
+
+  async function refreshMicDevices(requestPermissionIfNeeded = false) {
+    const select = document.getElementById('micDeviceSelect');
+    if (!select || !navigator.mediaDevices?.enumerateDevices) return;
+
+    try {
+      if (requestPermissionIfNeeded) {
+        const tempStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        tempStream.getTracks().forEach(t => t.stop());
+      }
+
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const inputs = devices.filter(d => d.kind === 'audioinput');
+      const prevValue = select.value || selectedMicDeviceId;
+
+      select.innerHTML = '<option value="">기본 마이크</option>';
+      inputs.forEach((dev, idx) => {
+        const opt = document.createElement('option');
+        opt.value = dev.deviceId;
+        opt.textContent = dev.label || `마이크 ${idx + 1}`;
+        select.appendChild(opt);
+      });
+
+      if (prevValue && [...select.options].some(o => o.value === prevValue)) {
+        select.value = prevValue;
+        selectedMicDeviceId = prevValue;
+      } else {
+        select.value = '';
+        selectedMicDeviceId = '';
+      }
+    } catch (e) {}
+  }
+
+  function onMicDeviceChange() {
+    const select = document.getElementById('micDeviceSelect');
+    selectedMicDeviceId = select?.value || '';
+    localStorage.setItem(MIC_DEVICE_STORAGE_KEY, selectedMicDeviceId);
+    if (isMicReady) {
+      readyMicForStart();
+    }
+  }
+
   function loadMicThreshold() {
     const saved = Number(localStorage.getItem(MIC_THRESHOLD_STORAGE_KEY));
     const slider = document.getElementById('micThresholdSlider');
@@ -825,9 +878,23 @@
     }
 
     const meter = document.getElementById('micMeterFill');
+    const liveVal = document.getElementById('micLiveLevelVal');
     const label = document.getElementById('micStateLabel');
     if (meter) meter.style.width = '0%';
+    if (liveVal) liveVal.textContent = '0%';
     if (label) label.textContent = 'OFF';
+  }
+
+  function buildMicAudioConstraints() {
+    const base = {
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false
+    };
+    if (selectedMicDeviceId) {
+      return { audio: { ...base, deviceId: { exact: selectedMicDeviceId } } };
+    }
+    return { audio: base };
   }
 
   async function readyMicForStart() {
@@ -848,17 +915,26 @@
     scheduleQuickBroadcastRetry();
     updateManualActionButtonLabel();
     document.getElementById('micStateLabel').textContent = '준비됨';
-    document.getElementById('autoStartInfo').textContent = '준비됨 · 첫 소절 부르면 자동 시작 (Space 한 번 더 = 시작)';
+    document.getElementById('autoStartInfo').textContent = '준비됨 · 입력 강도 넘으면 자동 시작 (Space 한 번 더 = 시작)';
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-      });
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia(buildMicAudioConstraints());
+      } catch (deviceErr) {
+        if (!selectedMicDeviceId) throw deviceErr;
+        selectedMicDeviceId = '';
+        localStorage.removeItem(MIC_DEVICE_STORAGE_KEY);
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
 
       if (!isMicReady || mySession !== micSessionId) {
         stream.getTracks().forEach(t => t.stop());
         return;
       }
+
+      micStream = stream;
+      await refreshMicDevices(false);
 
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
       const ctx = new AudioContextClass();
@@ -872,30 +948,36 @@
         return;
       }
 
-      micStream = stream;
       audioCtx = ctx;
-
       const source = audioCtx.createMediaStreamSource(micStream);
       analyser = audioCtx.createAnalyser();
       analyser.fftSize = 512;
-      analyser.smoothingTimeConstant = 0.72;
+      analyser.smoothingTimeConstant = 0.65;
       source.connect(analyser);
 
-      const data = new Uint8Array(analyser.frequencyBinCount);
+      const timeData = new Uint8Array(analyser.fftSize);
+      const sustainMs = Math.max(220, MIC_SUSTAIN_MS);
+
       const tick = () => {
         if (!isMicReady || mySession !== micSessionId || !analyser) return;
 
-        analyser.getByteFrequencyData(data);
-        let sum = 0;
-        for (let i = 0; i < data.length; i++) sum += data[i];
-        const avgPct = Math.min(100, Math.round((sum / data.length / 255) * 140));
+        analyser.getByteTimeDomainData(timeData);
+        let sumSq = 0;
+        for (let i = 0; i < timeData.length; i++) {
+          const norm = (timeData[i] - 128) / 128;
+          sumSq += norm * norm;
+        }
+        const rms = Math.sqrt(sumSq / timeData.length);
+        const levelPct = Math.min(100, Math.round(rms * 240));
 
         const meter = document.getElementById('micMeterFill');
-        if (meter) meter.style.width = `${avgPct}%`;
+        const liveVal = document.getElementById('micLiveLevelVal');
+        if (meter) meter.style.width = `${levelPct}%`;
+        if (liveVal) liveVal.textContent = `${levelPct}%`;
 
-        if (avgPct >= micThresholdPct) {
+        if (levelPct >= micThresholdPct) {
           if (!micAboveSince) micAboveSince = performance.now();
-          if (performance.now() - micAboveSince >= MIC_SUSTAIN_MS) {
+          if (performance.now() - micAboveSince >= sustainMs) {
             stopMicReady();
             startFloatingTrigger('mic');
             return;
@@ -1488,10 +1570,15 @@
     }
   });
   window.addEventListener('beforeunload', stopMicReady);
+  if (navigator.mediaDevices?.addEventListener) {
+    navigator.mediaDevices.addEventListener('devicechange', () => refreshMicDevices(false));
+  }
 
   loadSavedStyle();
   loadYtApiKey();
+  loadMicDevicePref();
   loadMicThreshold();
+  refreshMicDevices(false);
   updateLocalStylePreview();
   initAdminFromUrl();
   updateManualActionButtonLabel();
