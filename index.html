@@ -1037,24 +1037,24 @@
       resultsEl.innerHTML = '';
       sharedSongsCache.forEach(item => {
         const row = document.createElement('div'); row.className = 'result-item';
-        row.innerHTML = `<span class="result-title"><span class="badge-shared">공용</span>${escapeHtml(item.title)}</span><span class="result-meta"><span class="result-artist">${escapeHtml(item.artist || '')}</span>${formatSec(item.duration || 210)}</span>`;
+        row.innerHTML = `<span class="result-title"><span class="badge-sync">싱크</span>${escapeHtml(item.title)}</span><span class="result-meta"><span class="result-artist">${escapeHtml(item.artist || '')}</span>${formatSec(item.duration || 210)}</span>`;
         row.onclick = () => applySearchedSongAndReady(item.duration || 210, item.lyrics, item.title, item.artist || '');
         resultsEl.appendChild(row);
       });
     } catch (e) { document.getElementById('sharedCountBadge').textContent = '0'; }
   }
+
   async function searchLyrics() {
     const rawQuery = document.getElementById('songQuery').value.trim(); const query = extractCleanSongTitle(rawQuery) || rawQuery; if (!query) return;
     const resultsEl = document.getElementById('searchResults'); resultsEl.style.display = 'flex'; resultsEl.innerHTML = '<div style="padding:6px;">싱크 가사 검색 중...</div>';
     if (!sharedSongsCache.length) await loadSharedSongs(false);
-    const q = query.toLowerCase();
-    const sharedMatches = sharedSongsCache.filter(i => `${i.title} ${i.artist || ''}`.toLowerCase().includes(q));
+    const q = query.toLowerCase(); const sharedMatches = sharedSongsCache.filter(i => `${i.title} ${i.artist || ''}`.toLowerCase().includes(q));
     let apiData = [];
     try { const r = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(query)}`); const d = await r.json(); apiData = Array.isArray(d) ? d.filter(i => i?.syncedLyrics) : []; } catch (e) {}
     resultsEl.innerHTML = '';
     sharedMatches.forEach(item => {
       const row = document.createElement('div'); row.className = 'result-item';
-      row.innerHTML = `<span class="result-title"><span class="badge-shared">공용</span>${escapeHtml(item.title)}</span><span class="result-meta"><span class="result-artist">${escapeHtml(item.artist || '')}</span>${formatSec(item.duration || 210)}</span>`;
+      row.innerHTML = `<span class="result-title"><span class="badge-sync">싱크</span>${escapeHtml(item.title)}</span><span class="result-meta"><span class="result-artist">${escapeHtml(item.artist || '')}</span>${formatSec(item.duration || 210)}</span>`;
       row.onclick = () => applySearchedSongAndReady(item.duration || 210, item.lyrics, item.title, item.artist || '');
       resultsEl.appendChild(row);
     });
@@ -1066,6 +1066,7 @@
     });
     if (!resultsEl.children.length) resultsEl.innerHTML = '<div style="padding:6px; color:#dc2626;">검색 결과 없음</div>';
   }
+
   function prepareLyrics() {
     if (document.activeElement?.blur) document.activeElement.blur();
     stampHistory = [];
