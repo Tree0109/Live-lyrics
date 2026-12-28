@@ -219,12 +219,16 @@
   .media-card { background: rgba(255, 255, 255, 0.65); padding: 10px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.8); display: flex; flex-direction: column; gap: 8px; }
   body.dark-mode .media-card { background: rgba(10, 15, 32, 0.56); border-color: rgba(148, 163, 184, 0.16); }
   .yt-results { display: none; flex-direction: column; gap: 6px; max-height: 290px; overflow-y: auto; }
-  .yt-card { display: flex; gap: 8px; background: rgba(255, 255, 255, 0.84); border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 11px; padding: 6px; cursor: pointer; }
+  .yt-card { display: flex; gap: 8px; background: rgba(255, 255, 255, 0.84); border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 11px; padding: 6px; cursor: pointer; align-items: center; }
   .yt-card.selected { border-color: #4f46e5; background: #eef2ff; }
   body.dark-mode .yt-card { background: rgba(15, 23, 42, 0.75); border-color: rgba(148, 163, 184, 0.2); }
   .yt-thumb { width: 92px; height: 52px; border-radius: 8px; object-fit: cover; flex-shrink: 0; }
+  .yt-info { min-width: 0; flex: 1; }
   .yt-title { font-size: 12px; font-weight: 700; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .yt-channel { font-size: 10.5px; color: #64748b; }
+  .badge-embed { display: inline-block; font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 5px; margin-left: 5px; }
+  .badge-embed.ok { background: rgba(16, 185, 129, 0.18); color: #059669; }
+  .badge-embed.blocked { background: rgba(245, 158, 11, 0.22); color: #d97706; }
   .yt-frame { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 11px; display: none; }
   .live-preview { background: linear-gradient(135deg, rgba(255,255,255,0.82), rgba(224,231,255,0.78)); border-radius: 15px; padding: 14px; text-align: center; margin-top: auto; }
   body.dark-mode .live-preview { background: linear-gradient(135deg, rgba(15,23,42,0.78), rgba(30,27,75,0.72)); }
@@ -284,7 +288,6 @@
       <div class="admin-json-preview" id="adminJsonPreview">[]</div>
     </div>
 
-    <!-- 1단계: 노래 검색 -->
     <div class="stage-view search-stage active" id="stageSearch">
       <div class="search-hero">
         <h2 class="search-hero-title">어떤 노래를 부를까요?</h2>
@@ -301,7 +304,6 @@
       </div>
     </div>
 
-    <!-- 2단계: 마이크 & 가사 세팅 -->
     <div class="stage-view" id="stageSetup">
       <div class="setup-grid">
         <div class="setup-side">
@@ -389,7 +391,6 @@
       </div>
     </div>
 
-    <!-- 3단계: 마이크 인식 바 + 타임라인(일반/관리자 공용) -->
     <div class="stage-view" id="stageLive">
       <div class="live-mic-banner" id="liveMicBanner">
         <div class="live-banner-top">
@@ -447,11 +448,11 @@
     <div class="row">
       <input type="text" id="ytUrlInput" placeholder="유튜브 링크/ID Ctrl+V" style="flex:1;" onpaste="handleYtPasteAutoEmbed(event)" onkeydown="if(event.key==='Enter') loadYouTubeEmbedFromInput()">
       <button onclick="loadYouTubeEmbedFromInput()">임베드</button>
-      <button class="clear-btn" onclick="clearYouTubeEmbed()">닫기</button>
+      <button class="clear-btn" onclick="closeAllYoutubeMedia()">닫기</button>
     </div>
     <iframe id="ytEmbedFrame" class="yt-frame" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
     <div class="row" style="justify-content:space-between;">
-      <span id="ytEmbedStatus" style="font-size:11px; color:#64748b;">카드 클릭 시 링크 자동 복사 · 임베드</span>
+      <span id="ytEmbedStatus" style="font-size:11px; color:#64748b;">KM=임베드 · TJ/차단=팝업(전환 시 자동 닫힘)</span>
       <a id="ytFallbackOpenLink" href="#" target="_blank" rel="noopener noreferrer" style="display:none; font-size:11px; font-weight:700; color:#38bdf8; text-decoration:none;">↗ 새 탭</a>
     </div>
   </div>
@@ -558,6 +559,7 @@
   let hasLocalAudio = false, localAudioUrl = null;
   let timerInterval = null, isTimerRunning = false, elapsedSec = 0, syncOffsetSec = DEFAULT_OFFSET_SEC;
   let searchSyncDebounceTimer = null;
+  let ytPopupWin = null, currentPopupVideoId = '';
   const mrPlayer = document.getElementById('mrAudioPlayer');
 
   function updateLyricCountBadge() {
@@ -571,31 +573,109 @@
   function escapeHtml(str) { return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function extractYouTubeId(raw) { const s = String(raw || '').trim(); if (/^[a-zA-Z0-9_-]{11}$/.test(s)) return s; const m = s.match(/(?:v=|\/embed\/|youtu\.be\/|\/shorts\/)([a-zA-Z0-9_-]{11})/); return m ? m[1] : ''; }
   function setFallbackLink(watchUrl) { const link = document.getElementById('ytFallbackOpenLink'); if (!link) return; if (watchUrl) { link.href = watchUrl; link.style.display = 'inline-flex'; } else { link.href = '#'; link.style.display = 'none'; } }
-  function loadYouTubeEmbed(raw) {
-    const id = extractYouTubeId(raw); const frame = document.getElementById('ytEmbedFrame'); if (!id || !frame) return false;
-    frame.src = `https://www.youtube.com/embed/${id}?autoplay=1&rel=0`; frame.style.display = 'block'; setFallbackLink(`https://www.youtube.com/watch?v=${id}`);
-    document.getElementById('ytEmbedStatus').textContent = '임베드 재생 시도 중'; return true;
+
+  function closeYouTubePopup() {
+    if (ytPopupWin && !ytPopupWin.closed) { try { ytPopupWin.close(); } catch (e) {} }
+    ytPopupWin = null; currentPopupVideoId = '';
   }
-  function loadYouTubeEmbedFromInput() { if (!loadYouTubeEmbed(document.getElementById('ytUrlInput').value)) alert('유효한 유튜브 링크 또는 11자리 영상 ID를 입력해 주세요.'); }
-  function clearYouTubeEmbed() { const frame = document.getElementById('ytEmbedFrame'); frame.src = ''; frame.style.display = 'none'; document.getElementById('ytUrlInput').value = ''; setFallbackLink(''); }
-  function handleYtPasteAutoEmbed(e) { const pasted = (e.clipboardData || window.clipboardData)?.getData('text') || ''; if (!extractYouTubeId(pasted)) return; e.preventDefault(); document.getElementById('ytUrlInput').value = pasted.trim(); navigator.clipboard?.writeText(pasted.trim()).catch(() => {}); loadYouTubeEmbed(pasted); }
+  function clearYouTubeEmbed() {
+    const frame = document.getElementById('ytEmbedFrame');
+    frame.src = ''; frame.style.display = 'none';
+  }
+  function closeAllYoutubeMedia() {
+    clearYouTubeEmbed(); closeYouTubePopup();
+    document.getElementById('ytUrlInput').value = '';
+    setFallbackLink('');
+    document.getElementById('ytEmbedStatus').textContent = '닫힘';
+  }
+  function openYouTubePopupById(videoId, title = '') {
+    if (!videoId) return false;
+    closeYouTubePopup();
+    const url = `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
+    const features = 'popup=yes,width=640,height=400,left=140,top=120,noopener=no';
+    ytPopupWin = window.open(url, 'yt_karaoke_popup', features);
+    currentPopupVideoId = videoId;
+    setFallbackLink(url);
+    if (!ytPopupWin) {
+      document.getElementById('ytEmbedStatus').textContent = '팝업 차단됨 · [↗ 새 탭]으로 열어주세요';
+      return false;
+    }
+    document.getElementById('ytEmbedStatus').textContent = `팝업 재생 중 (${title || videoId}) · 다음 곡 시 자동 닫힘`;
+    return true;
+  }
+  function loadYouTubeEmbed(raw, { forcePopup = false, title = '' } = {}) {
+    const id = extractYouTubeId(raw);
+    if (!id) return false;
+    const watchUrl = `https://www.youtube.com/watch?v=${id}`;
+    document.getElementById('ytUrlInput').value = watchUrl;
+    setFallbackLink(watchUrl);
+    if (forcePopup) {
+      clearYouTubeEmbed();
+      return openYouTubePopupById(id, title);
+    }
+    closeYouTubePopup();
+    const frame = document.getElementById('ytEmbedFrame');
+    frame.src = `https://www.youtube.com/embed/${id}?autoplay=1&rel=0`;
+    frame.style.display = 'block';
+    document.getElementById('ytEmbedStatus').textContent = '임베드 재생 중';
+    return true;
+  }
+  function loadYouTubeEmbedFromInput() {
+    const raw = document.getElementById('ytUrlInput').value;
+    const isTj = /\btj\b/i.test(raw);
+    if (!loadYouTubeEmbed(raw, { forcePopup: isTj })) alert('유효한 유튜브 링크 또는 11자리 영상 ID를 입력해 주세요.');
+  }
+  function handleYtPasteAutoEmbed(e) {
+    const pasted = (e.clipboardData || window.clipboardData)?.getData('text') || '';
+    if (!extractYouTubeId(pasted)) return;
+    e.preventDefault();
+    navigator.clipboard?.writeText(pasted.trim()).catch(() => {});
+    loadYouTubeEmbed(pasted, { forcePopup: /\btj\b/i.test(pasted) });
+  }
   function extractCleanSongTitle(rawQuery) { return String(rawQuery || '').replace(/\[[^\]]*\]|\([^)]*\)|【[^】]*】/g, ' ').replace(/\b(MV|M\/V|Official|Audio|Lyrics|가사|노래방|Karaoke|MR|Inst|Instrumental|반주|Live|Cover|Full)\b/gi, ' ').replace(/\s+/g, ' ').trim(); }
   function buildYoutubeKaraokeQuery(rawQuery, mode = 'karaoke_mr_inst') { const title = extractCleanSongTitle(rawQuery) || String(rawQuery || '').trim(); if (!title) return ''; if (mode === 'karaoke_only') return `${title} 노래방`; if (mode === 'mr_inst') return `${title} MR inst`; return `${title} 노래방 MR inst`; }
   function openYoutubeSearchTab() { const raw = document.getElementById('ytSearchInput').value.trim(); const cleanTitle = extractCleanSongTitle(raw) || raw; if (cleanTitle) { document.getElementById('songQuery').value = cleanTitle; searchLyrics(); } const ytMode = document.getElementById('ytQueryModeSelect')?.value || 'karaoke_mr_inst'; const ytQuery = buildYoutubeKaraokeQuery(cleanTitle, ytMode); window.open(ytQuery ? `https://www.youtube.com/results?search_query=${encodeURIComponent(ytQuery)}` : 'https://www.youtube.com', '_blank', 'noopener,noreferrer'); }
+
+  function isLikelyTjBlocked(snippet, embeddable) {
+    if (embeddable === false) return true;
+    const text = `${snippet?.title || ''} ${snippet?.channelTitle || ''}`.toLowerCase();
+    return /\btj\b/.test(text) || text.includes('tj미디어') || text.includes('tj karaoke');
+  }
+
   async function searchYoutubeCards() {
     const raw = document.getElementById('ytSearchInput').value.trim(); const cleanTitle = extractCleanSongTitle(raw) || raw; if (!cleanTitle) return;
-    document.getElementById('songQuery').value = cleanTitle; searchLyrics(); const apiKey = (document.getElementById('ytApiKeyInput')?.value || '').trim(); const resultsEl = document.getElementById('ytResults');
+    document.getElementById('songQuery').value = cleanTitle; searchLyrics();
+    const apiKey = (document.getElementById('ytApiKeyInput')?.value || '').trim(); const resultsEl = document.getElementById('ytResults');
     if (!apiKey) { openYoutubeSearchTab(); return; }
     const ytQuery = buildYoutubeKaraokeQuery(cleanTitle, document.getElementById('ytQueryModeSelect')?.value || 'karaoke_mr_inst');
-    resultsEl.style.display = 'flex'; resultsEl.innerHTML = '<div style="font-size:12px; padding:4px;">검색 중...</div>';
+    resultsEl.style.display = 'flex'; resultsEl.innerHTML = '<div style="font-size:12px; padding:4px;">검색 및 임베드 가능 여부 확인 중...</div>';
     try {
       const res = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=8&q=${encodeURIComponent(ytQuery)}&key=${encodeURIComponent(apiKey)}`);
-      const data = await res.json(); const items = Array.isArray(data.items) ? data.items : []; resultsEl.innerHTML = '';
+      const data = await res.json(); const items = Array.isArray(data.items) ? data.items : [];
+      const ids = items.map(i => i.id?.videoId).filter(Boolean);
+      const embedMap = new Map();
+      if (ids.length) {
+        try {
+          const vRes = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=status&id=${ids.join(',')}&key=${encodeURIComponent(apiKey)}`);
+          const vData = await vRes.json();
+          (vData.items || []).forEach(v => embedMap.set(v.id, v.status?.embeddable !== false));
+        } catch (e) {}
+      }
+      resultsEl.innerHTML = '';
       items.forEach(item => {
         const videoId = item.id?.videoId; const snippet = item.snippet; if (!videoId || !snippet) return;
+        const embeddable = embedMap.has(videoId) ? embedMap.get(videoId) : true;
+        const usePopup = isLikelyTjBlocked(snippet, embeddable);
         const card = document.createElement('div'); card.className = 'yt-card';
-        card.innerHTML = `<img class="yt-thumb" src="${escapeHtml(snippet.thumbnails?.medium?.url || '')}" alt=""><div><div class="yt-title">${escapeHtml(snippet.title)}</div><div class="yt-channel">${escapeHtml(snippet.channelTitle)}</div></div>`;
-        card.onclick = () => { document.querySelectorAll('.yt-card').forEach(el => el.classList.remove('selected')); card.classList.add('selected'); const watchUrl = `https://www.youtube.com/watch?v=${videoId}`; document.getElementById('ytUrlInput').value = watchUrl; navigator.clipboard?.writeText(watchUrl).catch(() => {}); loadYouTubeEmbed(watchUrl); };
+        const badgeHtml = usePopup ? '<span class="badge-embed blocked">팝업</span>' : '<span class="badge-embed ok">임베드</span>';
+        card.innerHTML = `<img class="yt-thumb" src="${escapeHtml(snippet.thumbnails?.medium?.url || '')}" alt=""><div class="yt-info"><div class="yt-title">${escapeHtml(snippet.title)}${badgeHtml}</div><div class="yt-channel">${escapeHtml(snippet.channelTitle)}</div></div>`;
+        card.onclick = () => {
+          document.querySelectorAll('.yt-card').forEach(el => el.classList.remove('selected'));
+          card.classList.add('selected');
+          const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
+          navigator.clipboard?.writeText(watchUrl).catch(() => {});
+          loadYouTubeEmbed(watchUrl, { forcePopup: usePopup, title: snippet.title });
+        };
         resultsEl.appendChild(card);
       });
     } catch (e) { resultsEl.innerHTML = '<div style="font-size:12px; color:#dc2626;">API 오류</div>'; }
@@ -688,12 +768,23 @@
         document.getElementById('micLiveLevelVal').textContent = pctStr;
         document.getElementById('liveMicLevelText').textContent = `${pctStr} / 기준 ${micThresholdPct}%`;
 
-        if (!isAdminMode && micAutoStartArmed && lyrics.length && !hasStartedFloating) {
-          const now = performance.now();
+        const now = performance.now();
+        const canAutoStart =
+          !isAdminMode &&
+          micAutoStartArmed &&
+          lyrics.length > 0 &&
+          !hasStartedFloating &&
+          !isFloatingLive;
+
+        if (canAutoStart) {
           if (isOver) {
             micBelowSince = 0;
             if (!micAboveSince) micAboveSince = now;
-            if (now - micAboveSince >= MIC_SUSTAIN_MS) { micAutoStartArmed = false; micAboveSince = 0; startFloatingTrigger('mic'); }
+            if (now - micAboveSince >= MIC_SUSTAIN_MS) {
+              micAutoStartArmed = false;
+              micAboveSince = 0;
+              startFloatingTrigger('mic');
+            }
           } else {
             if (!micBelowSince) micBelowSince = now;
             if (now - micBelowSince > MIC_HOLD_MS) micAboveSince = 0;
@@ -709,13 +800,27 @@
 
   async function armAutoStartNow() {
     if (!lyrics.length) prepareLyrics();
-    if (!lyrics.length) { document.getElementById('autoStartInfo').textContent = '먼저 가사를 입력하거나 검색에서 곡을 선택해 주세요.'; return; }
-    hasStartedFloating = false; isFloatingLive = false; isSongEnded = false; currentIndex = 0;
-    pauseTimer(); if (hasLocalAudio) { mrPlayer.pause(); mrPlayer.currentTime = 0; }
-    elapsedSec = 0; updateElapsedDisplay(); renderList(); broadcast();
+    if (!lyrics.length) {
+      document.getElementById('autoStartInfo').textContent = '먼저 가사를 입력하거나 검색에서 곡을 선택해 주세요.';
+      return;
+    }
+    if (isAdminMode) {
+      document.getElementById('autoStartInfo').textContent = '관리자 모드에서는 자동시작이 꺼져 있어요 (Space로 스탬프).';
+      return;
+    }
+    hasStartedFloating = false;
+    isFloatingLive = false;
+    isSongEnded = false;
+    currentIndex = 0;
+    pauseTimer();
+    if (hasLocalAudio) { mrPlayer.pause(); mrPlayer.currentTime = 0; }
+    elapsedSec = 0;
+    updateElapsedDisplay();
+    renderList();
+    broadcast();
     setStage('live');
     await startMicMonitor({ armAutoStart: true });
-    document.getElementById('autoStartInfo').textContent = `기준(${micThresholdPct}%) 넘으면 자동으로 플로팅 시작!`;
+    document.getElementById('autoStartInfo').textContent = `자동대기 ON (기준 ${micThresholdPct}%) · 소리 나면 시작`;
   }
 
   function onSpacePressed() {
@@ -1003,7 +1108,7 @@
     if (tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT') return;
     if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) onSpacePressed(); }
   });
-  window.addEventListener('beforeunload', stopMicMonitor);
+  window.addEventListener('beforeunload', () => { stopMicMonitor(); closeYouTubePopup(); });
 
   loadSavedStyle(); loadYtApiKey(); loadMicDevicePref(); loadMicThreshold(); refreshMicDevices(false);
   applyTheme(localStorage.getItem(THEME_STORAGE_KEY) || 'light');
