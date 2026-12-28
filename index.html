@@ -514,7 +514,7 @@
   const SHARED_SONGS_URL = './songs.json';
   const DEFAULT_OFFSET_SEC = -0.5;
   const LEAD_SEC = 0.5;
-  const MIC_SUSTAIN_MS = 80;
+  const MIC_SUSTAIN_MS = 60;
   const MIC_HOLD_MS = 140;
 
   let currentStage = 'search';
@@ -779,12 +779,30 @@
       source.connect(analyser);
 
       const timeData = new Uint8Array(analyser.fftSize);
+      const freqData = new Uint8Array(analyser.frequencyBinCount);
+      const binHz = audioCtx.sampleRate / 2 / freqData.length;
+
       const tick = () => {
         if (mySession !== micSessionId || !analyser) return;
         analyser.getByteTimeDomainData(timeData);
+        analyser.getByteFrequencyData(freqData);
+
         let sumSq = 0;
         for (let i = 0; i < timeData.length; i++) { const norm = (timeData[i] - 128) / 128; sumSq += norm * norm; }
-        const levelPct = Math.min(100, Math.round(Math.sqrt(sumSq / timeData.length) * 280));
+        const rmsPct = Math.min(100, Math.round(Math.sqrt(sumSq / timeData.length) * 280));
+
+        // 여성 보컬·중고음 대역(220Hz~3.4kHz) 가중치 보정
+        let vocalSum = 0, vocalCount = 0;
+        for (let i = 0; i < freqData.length; i++) {
+          const hz = i * binHz;
+          if (hz >= 220 && hz <= 3400) {
+            const weight = hz >= 1000 ? 1.3 : 1.0;
+            vocalSum += freqData[i] * weight;
+            vocalCount += weight;
+          }
+        }
+        const vocalPct = vocalCount ? Math.min(100, Math.round((vocalSum / vocalCount / 255) * 185)) : 0;
+        const levelPct = Math.min(100, Math.max(rmsPct, Math.round(vocalPct * 0.9)));
         currentMicPct = levelPct;
 
         const pctStr = `${levelPct}%`;
